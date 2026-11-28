@@ -9,33 +9,86 @@ import type { AppSettings, ContraceptionReminder } from '../types';
 import Logger from './logger';
 import { getCycleVisibility } from './logic/settingsInterlocks';
 import type { CycleModel } from './logic/cycleModel';
-import { parseStrictLocalDate } from '../utils/dateUtils';
+import { addDays, parseStrictLocalDate, toLocalISOString } from '../utils/dateUtils';
 
 import i18n from './i18n';
 
-const REMINDER_IDS = {
-  reminderPeriodStart: 1,
-  reminderPeriodEnd: 2,
-  reminderPeriodInput: 3,
-  reminderFertility: 4,
-  reminderOvulation: 5,
-  reminderDailyLog: 6,
-  reminderPMS: 7,
-  reminderPill: 9,
-  reminderLate: 80 // Base for late (80-89)
-} as const;
+/** Days of late-period checks after the expected start. */
+const LATE_CHECK_DAYS = 7;
+/** Patch and ring reminders are scheduled this many 28-day cycles ahead. */
+const CONTRACEPTION_CYCLES_AHEAD = 6;
+const PATCH_PHASES = [[0, 'apply'], [7, 'change'], [14, 'change'], [21, 'remove']] as const;
+const RING_PHASES = [[0, 'insert'], [21, 'remove']] as const;
+/** Lab "still overdue" reminders, this many hours after the device was due. */
+const LAB_OVERDUE_HOURS = [1, 3, 6] as const;
+/**
+ * Pill "repeat until taken": up to PILL_REPEATS more reminders, PILL_REPEAT_MINUTES apart, after
+ * the daily pill time, for today and the next PILL_REPEAT_DAYS - 1 days. 30 minutes x 3 keeps them
+ * inside the 3-hour window of a progestin-only pill. The numbers are spelled out in
+ * notifications.contraception_pill_repeat_desc in every locale.
+ */
+const PILL_REPEAT_MINUTES = 30;
+const PILL_REPEATS = 3;
+const PILL_REPEAT_DAYS = 7;
 
-const CONTRACEPTION_REMINDER_IDS = {
-  pill: 100,
-  patchStart: 101,
-  ringStart: 125,
-  due: 137,
-  warning: 138,
-  start: 100,
-  end: 139,
-} as const;
+/**
+ * Every local-notification id the app uses: one block of consecutive ids per kind of
+ * reminder. Scheduling and cancelling both read this table, so nothing can be scheduled
+ * under an id the sync does not cancel.
+ *
+ * Ids already scheduled on users' phones have to keep their meaning across app updates,
+ * because the first sync after an update cancels by id. So:
+ * - never move a block. A new kind gets a new block of ids no other block uses;
+ *   tests/notificationIds.test.ts fails if two blocks overlap.
+ * - when a kind is retired, keep its block here so the sync still cancels what an older
+ *   version left scheduled.
+ * Id 8 has never been used. `lab` blocks are cancelled by Lab's own sync
+ * (services/lab/reminder.ts), never by Cycle's.
+ */
+export const NOTIFICATION_IDS = {
+  reminderPeriodStart: { first: 1, count: 1 },
+  reminderPeriodEnd: { first: 2, count: 1 },
+  reminderPeriodInput: { first: 3, count: 1 },
+  reminderFertility: { first: 4, count: 1 },
+  reminderOvulation: { first: 5, count: 1 },
+  reminderDailyLog: { first: 6, count: 1 },
+  reminderPMS: { first: 7, count: 1 },
+  /** Legacy daily pill, only without a contraception profile. */
+  reminderPill: { first: 9, count: 1 },
+  /** LATE_CHECK_DAYS are used; 80-89 has always been the range cancelled. */
+  reminderLate: { first: 80, count: 10 },
+  contraceptionPill: { first: 100, count: 1 },
+  contraceptionPatch: { first: 101, count: CONTRACEPTION_CYCLES_AHEAD * PATCH_PHASES.length },
+  contraceptionRing: { first: 125, count: CONTRACEPTION_CYCLES_AHEAD * RING_PHASES.length },
+  contraceptionDue: { first: 137, count: 1 },
+  contraceptionWarning: { first: 138, count: 1 },
+  contraceptionStringCheck: { first: 139, count: 1 },
+  labDevice: { first: 140, count: 1, lab: true },
+  labOverdue: { first: 141, count: LAB_OVERDUE_HOURS.length, lab: true },
+  contraceptionPillRepeat: { first: 200, count: PILL_REPEATS * PILL_REPEAT_DAYS },
+} as const satisfies Record<string, { first: number; count: number; lab?: true }>;
 
-const getNotifContent = (type: keyof typeof REMINDER_IDS, isDiscrete: boolean) => {
+type NotificationKind = keyof typeof NOTIFICATION_IDS;
+
+/** Id of the `index`-th notification of a kind. Throws past the end of its block. */
+export function notificationId(kind: NotificationKind, index = 0): number {
+  const { first, count } = NOTIFICATION_IDS[kind];
+  if (!Number.isInteger(index) || index < 0 || index >= count) {
+    throw new RangeError(`${kind} has ${count} notification ids, not #${index}`);
+  }
+  return first + index;
+}
+
+/** Every id Cycle's sync owns: all blocks except Lab's. Cancelled on every sync. */
+const CYCLE_NOTIFICATION_IDS = Object.values(NOTIFICATION_IDS)
+  .filter(block => !('lab' in block))
+  .flatMap(({ first, count }) => Array.from({ length: count }, (_, i) => first + i));
+
+type CycleReminderType =
+  | 'reminderPeriodStart' | 'reminderPeriodEnd' | 'reminderPeriodInput' | 'reminderFertility'
+  | 'reminderOvulation' | 'reminderDailyLog' | 'reminderPMS' | 'reminderPill' | 'reminderLate';
+
+const getNotifContent = (type: CycleReminderType, isDiscrete: boolean) => {
   const baseKey = type === 'reminderPeriodStart' ? 'period_starts' :
     type === 'reminderPeriodEnd' ? 'period_ends' :
       type === 'reminderPeriodInput' ? 'period_input_reminder' :
@@ -82,17 +135,12 @@ export const isDiscreetNotifications = (
 export const channelFor = (discrete: boolean): string => (discrete ? CHANNEL_ID_PRIVATE : CHANNEL_ID);
 
 /**
- * Notification id of the Lab device reminder (services/lab/reminder.ts). It sits outside
- * the cancel list used by syncReminderNotificationsNow (1-9, 80-89, 100-139) on purpose,
- * so Cycle's sync never cancels it and Lab never touches Cycle's ids.
+ * Notification id of the Lab device reminder (services/lab/reminder.ts). A `lab` block, so
+ * Cycle's sync never cancels it and Lab never touches Cycle's ids.
  */
-export const LAB_REMINDER_ID = 140;
+export const LAB_REMINDER_ID = notificationId('labDevice');
 /** Lab "still overdue" reminders, 1, 3 and 6 hours after the device was due (ids 141-143). */
-export const LAB_OVERDUE_REMINDERS = [
-  { id: 141, hours: 1 },
-  { id: 142, hours: 3 },
-  { id: 143, hours: 6 },
-] as const;
+export const LAB_OVERDUE_REMINDERS = LAB_OVERDUE_HOURS.map((hours, i) => ({ id: notificationId('labOverdue', i), hours }));
 const DEFAULT_TIME = '09:00';
 
 export const REMINDER_DEFAULT_TIMES = {
@@ -164,11 +212,11 @@ function localCalendarDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
 }
 
-function contraceptionContent(discrete: boolean) {
+function contraceptionContent(discrete: boolean, bodyKey = 'notifications.contraception_reminder_desc') {
   return {
     title: i18n.t('notifications.contraception_reminder', { defaultValue: 'Reminder' }),
     body: i18n.t(
-      discrete ? 'notifications.contraception_reminder_desc_discrete' : 'notifications.contraception_reminder_desc',
+      discrete ? 'notifications.contraception_reminder_desc_discrete' : bodyKey,
       { defaultValue: 'You have a scheduled reminder.' },
     ),
   };
@@ -182,11 +230,12 @@ function addContraceptionOneShot(
   method: ContraceptionReminder['method'],
   action: string,
   discrete: boolean,
+  bodyKey?: string,
 ) {
   if (target.getTime() <= now.getTime()) return;
   notifications.push({
     id,
-    ...contraceptionContent(discrete),
+    ...contraceptionContent(discrete, bodyKey),
     channelId: channelFor(discrete),
     extra: { method, action },
     schedule: { at: target, repeats: false, allowWhileIdle: true },
@@ -204,13 +253,11 @@ function addContraceptionCycle(
   const anchor = parseStrictLocalDate(anchorDate);
   if (!anchor) return;
 
-  const phases = method === 'patch'
-    ? [[0, 'apply'], [7, 'change'], [14, 'change'], [21, 'remove']] as const
-    : [[0, 'insert'], [21, 'remove']] as const;
-  const startId = method === 'patch' ? CONTRACEPTION_REMINDER_IDS.patchStart : CONTRACEPTION_REMINDER_IDS.ringStart;
+  const phases = method === 'patch' ? PATCH_PHASES : RING_PHASES;
+  const kind = method === 'patch' ? 'contraceptionPatch' : 'contraceptionRing';
   const elapsedCycles = Math.max(0, Math.floor((localCalendarDay(now) - localCalendarDay(anchor)) / 28));
 
-  for (let cycle = 0; cycle < 6; cycle += 1) {
+  for (let cycle = 0; cycle < CONTRACEPTION_CYCLES_AHEAD; cycle += 1) {
     for (let phaseIndex = 0; phaseIndex < phases.length; phaseIndex += 1) {
       const phase = phases[phaseIndex];
       if (!phase) continue;
@@ -219,11 +266,82 @@ function addContraceptionCycle(
       target.setHours(time.hour, time.minute, 0, 0);
       addContraceptionOneShot(
         notifications,
-        startId + (cycle * phases.length) + phaseIndex,
+        notificationId(kind, (cycle * phases.length) + phaseIndex),
         target,
         now,
         method,
         phase[1],
+        discrete,
+      );
+    }
+  }
+}
+
+/** IUD string check: this many days after a period ends. */
+const STRING_CHECK_DAYS_AFTER_PERIOD = 3;
+
+/**
+ * One string-check reminder, 3 days after the current cycle's period ends, or after the
+ * expected next period once that day has passed. Both dates come from the cycle model, so
+ * with no forecast (paused, stale, awaiting a period after a pregnancy, no data) nothing is scheduled.
+ */
+function addIudStringCheck(
+  notifications: LocalNotificationSchema[],
+  cycleModel: CycleModel,
+  time: { hour: number; minute: number },
+  now: Date,
+  discrete: boolean,
+) {
+  const { nextPeriod } = cycleModel;
+  if (!nextPeriod) return;
+  const current = cycleModel.at(toLocalISOString(now));
+  const periodEnds = current.cycleStart && current.periodLength
+    ? [addDays(current.cycleStart, current.periodLength - 1), nextPeriod.end]
+    : [nextPeriod.end];
+  for (const end of periodEnds) {
+    const target = parseLocalDate(addDays(end, STRING_CHECK_DAYS_AFTER_PERIOD));
+    target.setHours(time.hour, time.minute, 0, 0);
+    if (target.getTime() > now.getTime()) {
+      addContraceptionOneShot(
+        notifications,
+        notificationId('contraceptionStringCheck'),
+        target,
+        now,
+        'iud',
+        'string_check',
+        discrete,
+        'notifications.contraception_string_check_notification_desc',
+      );
+      return;
+    }
+  }
+}
+
+/**
+ * The pill repeats as one-shots, so today's can be left out once the pill is logged while
+ * later days keep theirs. Day 0 is today; its repeats are skipped when `pillTakenToday`, even
+ * the ones that fall after midnight. Days the app is not opened beyond PILL_REPEAT_DAYS get
+ * only the daily reminder until the next sync.
+ */
+function addPillRepeats(
+  notifications: LocalNotificationSchema[],
+  time: { hour: number; minute: number },
+  now: Date,
+  discrete: boolean,
+  pillTakenToday: boolean,
+) {
+  for (let day = pillTakenToday ? 1 : 0; day < PILL_REPEAT_DAYS; day += 1) {
+    for (let repeat = 1; repeat <= PILL_REPEATS; repeat += 1) {
+      const target = new Date(now);
+      target.setDate(target.getDate() + day);
+      target.setHours(time.hour, time.minute + repeat * PILL_REPEAT_MINUTES, 0, 0);
+      addContraceptionOneShot(
+        notifications,
+        notificationId('contraceptionPillRepeat', day * PILL_REPEATS + repeat - 1),
+        target,
+        now,
+        'pill',
+        'take',
         discrete,
       );
     }
@@ -250,6 +368,8 @@ function addContraceptionReminders(
   notifications: LocalNotificationSchema[],
   now: Date,
   discrete: boolean,
+  cycleModel: CycleModel,
+  pillTakenToday: boolean,
 ) {
   if (!profile.enabled || !isContraceptionReminderSchedulable(profile, now)) return;
   const time = parseStrictTime(profile.time);
@@ -258,12 +378,13 @@ function addContraceptionReminders(
   switch (profile.method) {
     case 'pill':
       notifications.push({
-        id: CONTRACEPTION_REMINDER_IDS.pill,
+        id: notificationId('contraceptionPill'),
         ...contraceptionContent(discrete),
         channelId: channelFor(discrete),
         extra: { method: profile.method, action: 'take' },
         schedule: { on: time, allowWhileIdle: true },
       });
+      if (profile.repeatUntilTaken === true) addPillRepeats(notifications, time, now, discrete, pillTakenToday);
       return;
     case 'patch':
     case 'ring':
@@ -277,7 +398,7 @@ function addContraceptionReminders(
       dueDate.setHours(time.hour, time.minute, 0, 0);
       addContraceptionOneShot(
         notifications,
-        CONTRACEPTION_REMINDER_IDS.due,
+        notificationId('contraceptionDue'),
         dueDate,
         now,
         profile.method,
@@ -290,13 +411,16 @@ function addContraceptionReminders(
         warningDate.setDate(warningDate.getDate() - warningDays);
         addContraceptionOneShot(
           notifications,
-          CONTRACEPTION_REMINDER_IDS.warning,
+          notificationId('contraceptionWarning'),
           warningDate,
           now,
           profile.method,
           'warning',
           discrete,
         );
+      }
+      if (profile.method === 'iud' && profile.stringCheck === true) {
+        addIudStringCheck(notifications, cycleModel, time, now, discrete);
       }
       return;
     }
@@ -372,15 +496,19 @@ export async function createReminderChannel(
 
 let reminderSyncQueue = Promise.resolve();
 
-export function syncReminderNotifications(settings: AppSettings, cycleModel: CycleModel): Promise<void> {
+/**
+ * `pillTakenToday`: today's log has `pillTakenAt`. Only the pill "repeat until taken"
+ * reminders read it.
+ */
+export function syncReminderNotifications(settings: AppSettings, cycleModel: CycleModel, pillTakenToday = false): Promise<void> {
   if (!Capacitor.isNativePlatform()) return Promise.resolve();
 
-  const nextSync = reminderSyncQueue.then(() => syncReminderNotificationsNow(settings, cycleModel));
+  const nextSync = reminderSyncQueue.then(() => syncReminderNotificationsNow(settings, cycleModel, pillTakenToday));
   reminderSyncQueue = nextSync.catch(() => { });
   return nextSync;
 }
 
-async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: CycleModel): Promise<void> {
+async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: CycleModel, pillTakenToday: boolean): Promise<void> {
   try {
     const { LocalNotifications } = await import('@capacitor/local-notifications');
 
@@ -390,15 +518,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
     await createReminderChannel(LocalNotifications, discrete);
 
     // Cancel all existing reminders to prevent duplicates
-    const allIds = [...new Set([
-      ...Object.values(REMINDER_IDS).filter(v => typeof v === 'number'),
-      ...Array.from({ length: 10 }, (_, i) => REMINDER_IDS.reminderLate + i),
-      ...Array.from(
-        { length: CONTRACEPTION_REMINDER_IDS.end - CONTRACEPTION_REMINDER_IDS.start + 1 },
-        (_, i) => CONTRACEPTION_REMINDER_IDS.start + i,
-      ),
-    ])];
-    await LocalNotifications.cancel({ notifications: allIds.map(id => ({ id })) });
+    await LocalNotifications.cancel({ notifications: CYCLE_NOTIFICATION_IDS.map(id => ({ id })) });
 
     const notifications: LocalNotificationSchema[] = [];
     const now = new Date();
@@ -410,7 +530,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
       const { hour, minute } = parseTimeHHmm(settings.reminderDailyLogTime, REMINDER_DEFAULT_TIMES.reminderDailyLogTime);
       const content = getNotifContent('reminderDailyLog', discrete);
       notifications.push({
-        id: REMINDER_IDS.reminderDailyLog,
+        id: notificationId('reminderDailyLog'),
         ...content,
         channelId: channelFor(discrete),
         schedule: {
@@ -422,12 +542,12 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
 
     // --- 1.5 Medication / Pill Reminder ---
     if (settings.contraceptionReminder) {
-      addContraceptionReminders(settings.contraceptionReminder, notifications, now, discrete);
+      addContraceptionReminders(settings.contraceptionReminder, notifications, now, discrete, cycleModel, pillTakenToday);
     } else if (settings.reminderPillDaily) {
       const { hour, minute } = parseTimeHHmm(settings.reminderPillDailyTime, REMINDER_DEFAULT_TIMES.reminderPillDailyTime);
       const content = getNotifContent('reminderPill', discrete);
       notifications.push({
-        id: REMINDER_IDS.reminderPill,
+        id: notificationId('reminderPill'),
         ...content,
         channelId: channelFor(discrete),
         schedule: {
@@ -450,7 +570,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
         if (target.getTime() > now.getTime()) {
           const content = getNotifContent('reminderPeriodStart', discrete);
           notifications.push({
-            id: REMINDER_IDS.reminderPeriodStart,
+            id: notificationId('reminderPeriodStart'),
             ...content,
             channelId: channelFor(discrete),
             schedule: {
@@ -471,7 +591,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
         if (target.getTime() > now.getTime()) {
           const content = getNotifContent('reminderPeriodInput', discrete);
           notifications.push({
-            id: REMINDER_IDS.reminderPeriodInput,
+            id: notificationId('reminderPeriodInput'),
             ...content,
             channelId: channelFor(discrete),
             schedule: {
@@ -492,7 +612,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
         if (target.getTime() > now.getTime()) {
           const content = getNotifContent('reminderPeriodEnd', discrete);
           notifications.push({
-            id: REMINDER_IDS.reminderPeriodEnd,
+            id: notificationId('reminderPeriodEnd'),
             ...content,
             channelId: channelFor(discrete),
             schedule: {
@@ -513,7 +633,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
         if (target.getTime() > now.getTime()) {
           const content = getNotifContent('reminderFertility', discrete);
           notifications.push({
-            id: REMINDER_IDS.reminderFertility,
+            id: notificationId('reminderFertility'),
             ...content,
             channelId: channelFor(discrete),
             schedule: {
@@ -537,7 +657,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
         if (target.getTime() > now.getTime()) {
           const content = getNotifContent('reminderOvulation', discrete);
           notifications.push({
-            id: REMINDER_IDS.reminderOvulation,
+            id: notificationId('reminderOvulation'),
             ...content,
             channelId: channelFor(discrete),
             schedule: {
@@ -559,7 +679,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
         if (targetDate.getTime() > now.getTime()) {
           const content = getNotifContent('reminderPMS', discrete);
           notifications.push({
-            id: REMINDER_IDS.reminderPMS,
+            id: notificationId('reminderPMS'),
             ...content,
             channelId: channelFor(discrete),
             schedule: {
@@ -580,7 +700,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
             catchUpTime.setHours(hour, minute, 0, 0);
             const content = getNotifContent('reminderPMS', discrete);
             notifications.push({
-              id: REMINDER_IDS.reminderPMS,
+              id: notificationId('reminderPMS'),
               ...content,
               channelId: channelFor(discrete),
               schedule: { at: catchUpTime, repeats: false, allowWhileIdle: true }
@@ -596,13 +716,13 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
         startDate.setDate(startDate.getDate() + 1);
         startDate.setHours(hour, minute, 0, 0);
 
-        for (let i = 0; i < 7; i++) {
+        for (let i = 0; i < LATE_CHECK_DAYS; i++) {
           const checkDate = new Date(startDate);
           checkDate.setDate(checkDate.getDate() + i);
           if (checkDate.getTime() > now.getTime()) {
             const content = getNotifContent('reminderLate', discrete);
             notifications.push({
-              id: REMINDER_IDS.reminderLate + i,
+              id: notificationId('reminderLate', i),
               ...content,
               channelId: channelFor(discrete),
               schedule: {

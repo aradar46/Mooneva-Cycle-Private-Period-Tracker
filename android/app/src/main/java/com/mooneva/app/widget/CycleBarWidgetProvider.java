@@ -24,7 +24,6 @@ public class CycleBarWidgetProvider extends AppWidgetProvider {
     public static final String KEY_CYCLE_LENGTH = "cycle_length";
     public static final String KEY_DAYS_UNTIL_PERIOD = "days_until_period";
     public static final String KEY_DAYS_UNTIL_OVULATION = "days_until_ovulation";
-    public static final String KEY_CURRENT_PHASE = "current_phase";
     public static final String KEY_DISCRETE_MODE = "discrete_mode";
 
     @Override
@@ -40,7 +39,6 @@ public class CycleBarWidgetProvider extends AppWidgetProvider {
         int cycleDay = prefs.getInt(KEY_CYCLE_DAY, 1);
         int cycleLength = prefs.getInt(KEY_CYCLE_LENGTH, 28);
         int daysUntilPeriod = prefs.getInt(KEY_DAYS_UNTIL_PERIOD, -1);
-        String currentPhase = prefs.getString(KEY_CURRENT_PHASE, "follicular");
         boolean discreteMode = prefs.getBoolean(KEY_DISCRETE_MODE, false);
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.cycle_bar_widget);
@@ -54,7 +52,6 @@ public class CycleBarWidgetProvider extends AppWidgetProvider {
                 : "Day " + dayLabel;
         views.setTextViewText(R.id.cycle_day_text, cycleDayText);
 
-        // Set status text based on phase
         // Set status text for Period (P) and Ovulation (O)
         String pText;
         String oText;

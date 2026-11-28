@@ -7,7 +7,7 @@ import { useLab } from '../../hooks/useLabStore';
 import { formatNumber, useDisplayFormat } from '../../services/displayFormat';
 import { parseLocalDate } from '../../utils/dateUtils';
 import {
-    bloodDisplayMl, eventDate, ML_PER_PBAC_POINT, eventFluidMl, groupEventsByPeriod, pbacPoints, periodBlood,
+    bloodDisplayMl, bloodPerDay, eventDate, ML_PER_PBAC_POINT, eventFluidMl, groupEventsByPeriod, pbacPoints, periodBlood,
     type LabEvent, type PbacDeviceType, type PbacEntry,
 } from '../../services/logic/lab';
 import { DEVICE_ICON } from './DeviceSwitchDialog';
@@ -66,22 +66,30 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ onEdit, onBack }) 
 
     const dayLabel = (date: string) => fmt.dayMonthYear(parseLocalDate(date));
 
-    // Entries of one group, newest day first, newest entry first.
-    const renderDays = (events: LabEvent[]) => {
+    const bloodMl = (events: LabEvent[]) => bloodDisplayMl(periodBlood(events, data.settings.bloodFraction)).totalMl;
+    const bloodLabel = (ml: number) => t('lab.history.blood_estimate', 'about {{ml}} mL blood, estimate', { ml: formatNumber(ml) });
+
+    // Entries of one group, newest day first, newest entry first. Inside a period, a day with
+    // blood also shows its own estimate: the period math run on that day's entries only.
+    const renderDays = (events: LabEvent[], inPeriod: boolean) => {
         const byDay = new Map<string, LabEvent[]>();
         [...events].sort(newestFirst).forEach(e => byDay.set(eventDate(e), [...(byDay.get(eventDate(e)) ?? []), e]));
-        return [...byDay.entries()].map(([date, list]) => (
-            <div key={date} className="space-y-1">
-                <div className="px-1 text-xs font-medium text-slate-600">{dayLabel(date)}</div>
-                {list.map(e => <EntryCard key={e.id} event={e} onEdit={() => onEdit(e)} onDelete={() => setDeleting(e.id)} />)}
-            </div>
-        ));
+        const dayMl = new Map(inPeriod ? bloodPerDay(events, data.settings.bloodFraction).map(d => [d.date, d.ml] as const) : []);
+        return [...byDay.entries()].map(([date, list]) => {
+            const ml = dayMl.get(date) ?? 0;
+            return (
+                <div key={date} className="space-y-1">
+                    <div className="px-1 text-xs font-medium text-slate-600">{dayLabel(date)}{ml > 0 && ` · ${bloodLabel(ml)}`}</div>
+                    {list.map(e => <EntryCard key={e.id} event={e} onEdit={() => onEdit(e)} onDelete={() => setDeleting(e.id)} />)}
+                </div>
+            );
+        });
     };
 
     const header = (title: string, ml?: number) => (
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
             <h2 className="text-xs font-extrabold tracking-[0.12em] text-slate-700 uppercase">{title}</h2>
-            {ml !== undefined && <span className="text-xs font-semibold text-slate-600">{t('lab.history.blood_estimate', 'about {{ml}} mL blood, estimate', { ml: formatNumber(ml) })}</span>}
+            {ml !== undefined && <span className="text-xs font-semibold text-slate-600">{bloodLabel(ml)}</span>}
         </div>
     );
 
@@ -97,16 +105,15 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ onEdit, onBack }) 
                 )}
                 {groups.map(({ period, events }) => (
                     <Card key={period.id} className="!p-4 space-y-3">
-                        {header(t('lab.history.period_from', { date: dayLabel(period.startDate) }),
-                            bloodDisplayMl(periodBlood(events, data.settings.bloodFraction)).totalMl)}
-                        {renderDays(events)}
+                        {header(t('lab.history.period_from', { date: dayLabel(period.startDate) }), bloodMl(events))}
+                        {renderDays(events, true)}
                     </Card>
                 ))}
                 {outside.length > 0 && (
                     <Card className="!p-4 space-y-3">
                         {header(t('lab.history.not_in_period'))}
                         <p className="px-1 text-xs text-slate-400">{t('lab.history.outside_hint')}</p>
-                        {renderDays(outside)}
+                        {renderDays(outside, false)}
                     </Card>
                 )}
             </div>

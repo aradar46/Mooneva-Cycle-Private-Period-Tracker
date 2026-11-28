@@ -51,22 +51,21 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
     // Request notification permission before finishing
     await requestNotificationPermission();
 
-    const normalizedCycleSetup = applySettingsInterlocks(cycleSetup, {});
     const newSettings: AppSettings = {
       userName: 'User',
       discreteMode: false,
       onboardingCompleted: true,
-      isOnBirthControl: normalizedCycleSetup.isOnBirthControl,
+      isOnBirthControl: cycleSetup.isOnBirthControl,
       symptoms: INITIAL_SYMPTOMS,
-      predictionsPaused: normalizedCycleSetup.predictionsPaused,
-      adaptivePrediction: normalizedCycleSetup.adaptivePrediction,
+      predictionsPaused: cycleSetup.predictionsPaused,
+      adaptivePrediction: cycleSetup.adaptivePrediction,
       pin: undefined,
-      cycleLength: normalizedCycleSetup.cycleLength,
-      periodLength: normalizedCycleSetup.periodLength,
-      lutealPhaseLength: normalizedCycleSetup.lutealPhaseLength,
-      pmsLength: normalizedCycleSetup.pmsLength,
-      showPMS: normalizedCycleSetup.showPMS,
-      showFertileWindow: normalizedCycleSetup.showFertileWindow,
+      cycleLength: cycleSetup.cycleLength,
+      periodLength: cycleSetup.periodLength,
+      lutealPhaseLength: cycleSetup.lutealPhaseLength,
+      pmsLength: cycleSetup.pmsLength,
+      showPMS: cycleSetup.showPMS,
+      showFertileWindow: cycleSetup.showFertileWindow,
       firstDayOfWeek
     };
 

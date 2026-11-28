@@ -120,9 +120,9 @@ export const useMoonevaModel = (
         [pregnancySpans]
     );
 
-    // The model only reads where each span starts, so a log edit that moves no start keeps the same model.
-    const spanStartsKey = pregnancySpans.map(sp => sp.start).join(',');
-    const modelSpans = useMemo(() => pregnancySpans, [spanStartsKey]);
+    // The model only reads where each span starts and ends, so a log edit that moves neither keeps the same model.
+    const spanDatesKey = pregnancySpans.map(sp => `${sp.start}:${sp.end}`).join(',');
+    const modelSpans = useMemo(() => pregnancySpans, [spanDatesKey]);
 
     const cycleModel = useMemo(
         () => buildCycleModel(periods, {

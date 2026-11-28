@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widget, light. Dark values in values-night/colors.xml. -->
+    <color name="widget_bg_start">#F5F7FA</color>
+    <color name="widget_bg_center">#F0F2F5</color>
+    <color name="widget_bg_end">#E8EAED</color>
+    <color name="widget_stroke">#E2E8F0</color>
+    <color name="widget_progress_track">#E2E8F0</color>
+    <color name="widget_text_primary">#334155</color>
+    <color name="widget_text_secondary">#64748b</color>
+    <color name="widget_text_muted">#5b6b82</color>    <!-- 4.5:1 on widget_bg_end, the darkest stop; #94a3b8 was 2.1 to 2.4:1 -->
+</resources>

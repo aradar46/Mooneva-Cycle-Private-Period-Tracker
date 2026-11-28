@@ -7,7 +7,7 @@ import type { MoonevaModel } from '../hooks/useMoonevaModel';
 import { DailyLog, AppSettings, PeriodRecord } from '../types';
 import Logger from '../services/logger';
 import { getCycleVisibility } from '../services/logic/settingsInterlocks';
-import { toLocalISOString, diffInDays } from '../utils/dateUtils';
+import { toLocalISOString, diffInDays, getTodayStr } from '../utils/dateUtils';
 import { PICKER_SESSION_KEY, PICKER_GRACE_PERIOD_MS } from '../utils/pickerSession';
 
 // Define the shape of our global context
@@ -60,6 +60,8 @@ export const MoonevaProvider: React.FC<{ children: ReactNode }> = ({ children })
     const model = useMoonevaModel(logs, periods, settings);
 
     // Sync Smart Notifications (Side Effect)
+    // Logging today's pill cancels the pill reminder's repeats for today.
+    const pillTakenToday = !!logs[getTodayStr()]?.pillTakenAt;
     React.useEffect(() => {
         if (loading) return;
 
@@ -69,7 +71,7 @@ export const MoonevaProvider: React.FC<{ children: ReactNode }> = ({ children })
         import('../services/notifications')
             .then(({ syncReminderNotifications }) => {
                 if (cancelled) return;
-                return syncReminderNotifications(settings, model.cycleModel);
+                return syncReminderNotifications(settings, model.cycleModel, pillTakenToday);
             })
             .catch(() => {
                 if (!cancelled) Logger.warn('Failed to sync reminder notifications');
@@ -78,7 +80,7 @@ export const MoonevaProvider: React.FC<{ children: ReactNode }> = ({ children })
         return () => {
             cancelled = true;
         };
-    }, [loading, settings, model.cycleModel]);
+    }, [loading, settings, model.cycleModel, pillTakenToday]);
 
     // Sync the Lab reminder (seam S6). Runs only while Lab is on, so Lab-off users never load
     // Lab code. Discrete mode stays in the deps: turning it on makes the sync cancel the reminder.
@@ -129,23 +131,10 @@ export const MoonevaProvider: React.FC<{ children: ReactNode }> = ({ children })
             const { nextPeriod, ovulationNext } = model.cycleModel;
             const daysUntilPeriod = nextPeriod ? Math.max(0, diffInDays(nextPeriod.start, today)) : -1;
 
-            // Determine current phase
-            let currentPhase: 'period' | 'fertile' | 'ovulation' | 'luteal' | 'follicular' | 'pms' = 'follicular';
-            if (todayMeta.isPeriod) {
-                currentPhase = 'period';
-            } else if (todayMeta.isOvulation) {
-                currentPhase = 'ovulation';
-            } else if (todayMeta.isFertile) {
-                currentPhase = 'fertile';
-            } else if (todayMeta.isPMS) {
-                currentPhase = 'pms';
-            }
-
             WidgetSync.updateWidgetData({
                 cycleDay,
                 cycleLength,
                 daysUntilPeriod,
-                currentPhase,
                 // -1 = hidden or unknown: the widget shows "O: --" (CycleBarWidgetProvider).
                 daysUntilOvulation: vis.ovulation && ovulationNext ? diffInDays(ovulationNext, today) : -1,
                 discreteMode: settings.discreteMode ?? false
@@ -154,8 +143,7 @@ export const MoonevaProvider: React.FC<{ children: ReactNode }> = ({ children })
             // Plugin not available (e.g., web platform) - silently ignore
         });
         // ponytail: depends on the cycle model/settings, not getDayMeta's identity (which
-        // changes on every log edit, including notes unrelated to the widget's phase
-        // display) - getDayMeta is still called fresh above, so this only narrows how
+        // changes on every log edit, including notes unrelated to the widget) - getDayMeta is still called fresh above, so this only narrows how
         // often the sync runs, not what it computes when it does.
     }, [loading, loadError, settings, model.cycleModel]);
 

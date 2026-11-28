@@ -16,10 +16,12 @@ const baseOf = (lng?: string) => (lng || 'en').split('-')[0].toLowerCase();
 /** The calendar follows the language BASE, so fa-IR is Persian too. */
 export const isPersian = (lng: string) => baseOf(lng) === 'fa';
 
-/** Intl tag with the app's digits: Persian digits (۰-۹) for both ar and fa. The only place digits are chosen. */
+/** Intl tag with the app's digits: Persian digits (۰-۹) for fa, Latin (0-9) for ar and every other language. The only place digits are chosen. */
 const intlTag = (lng?: string) => {
     const base = baseOf(lng);
-    return base === 'ar' || base === 'fa' ? `${base}-u-nu-arabext` : lng || 'en';
+    if (base === 'fa') return 'fa-u-nu-arabext';
+    if (base === 'ar') return 'ar-u-nu-latn';
+    return lng || 'en';
 };
 
 /**
@@ -121,6 +123,13 @@ export const weekday = (date: Date, lng: string) => invalid(date) ? '' : gregori
 /** Time of day, "2:30 PM", "14:30", "۱۴:۳۰". The 12/24 h style is the locale's default, not forced. */
 export const time = (date: Date, lng: string) => invalid(date) ? '' : gregorian({ hour: 'numeric', minute: '2-digit' }, lng).format(date);
 
+/** Separator between list items: the Arabic comma "، " in ar and fa, ", " elsewhere. Intl.ListFormat
+ *  does not fit: it adds "and" or, in its unit style, drops the comma in zh, tr and ru. */
+export const listSeparator = (lng: string) => {
+    const base = baseOf(lng);
+    return base === 'ar' || base === 'fa' ? '، ' : ', ';
+};
+
 /** Date and time of day. The time part is `time`. */
 export const dateTime = (date: Date, lng: string) =>
     invalid(date) ? '' : isPersian(lng) ? `${dayMonthYear(date, lng)}، ${time(date, lng)}` : `${dayMonthYear(date, lng)}, ${time(date, lng)}`;
@@ -136,6 +145,7 @@ const bind = (lng: string) => ({
     weekday: (date: Date) => weekday(date, lng),
     time: (date: Date) => time(date, lng),
     dateTime: (date: Date) => dateTime(date, lng),
+    listSeparator: listSeparator(lng),
 });
 
 /** The formatters above, bound to the active language. Re-renders on a language change. */

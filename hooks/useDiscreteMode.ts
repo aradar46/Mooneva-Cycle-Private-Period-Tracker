@@ -10,6 +10,7 @@ export interface DiscreteTask {
 const DEFAULT_TASKS: DiscreteTask[] = [
     { id: 1, text: 'This is discreet mode', completed: false },
     { id: 2, text: 'Press plus button for 2 seconds to deactivate', completed: false },
+    { id: 3, text: 'Tap to change the text of these 3 fake tasks', completed: false },
 ];
 
 export const useDiscreteMode = () => {

@@ -12,12 +12,13 @@ import { ClinicalReportView } from './settings/ClinicalReportView';
 import { getTodayStr } from '../utils/dateUtils';
 import { PIN_MAX_LENGTH, isValidPin, normalizePinInput, hasPin, hashPin } from '../utils/pin';
 import { FIRST_DAY_OPTIONS, resolveFirstDayOfWeek } from '../utils/weekStart';
-import { applySettingsInterlocks, getCycleVisibility } from '../services/logic/settingsInterlocks';
+import { applySettingsInterlocks, getCycleVisibility, isAdaptiveActive } from '../services/logic/settingsInterlocks';
 import { findActivePeriod, settingBounds } from '../services/logic/cycle';
 import { LabPausedNote } from './lab';
 import { PregnancyPredictionsNote } from './settings/PregnancyPredictionsNote';
 
 import { SubViewType, ViewType, pushBackInterceptor } from '../hooks/useAppNavigation';
+import { FeedbackCard } from './FeedbackCard';
 
 interface SettingsProps {
   settings: AppSettings;
@@ -30,6 +31,8 @@ interface SettingsProps {
   runBackupNow: () => Promise<'written' | 'skipped' | 'failed'>;
   /** A pregnancy has no period after it, so nothing is forecast. Shows a note in the predictions area. */
   pregnancyAwaitingPeriod?: boolean;
+  /** `cycleModel.adaptiveApplied`: cycle and period length come from history, so their rows are hidden. */
+  adaptiveApplied?: boolean;
 }
 
 const Icons = {
@@ -48,7 +51,6 @@ const Icons = {
   Moon: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a6 6 0 0 0 9 7.5A9 9 0 1 1 12 3Z" /></svg>,
   Pill: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" /><path d="m8.5 8.5 7 7" /></svg>,
   Leaf: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8a7 7 0 0 1-10 10Z" /><path d="M19 2v10" /></svg>,
-  Message: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>,
   Search: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>,
   Bell: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>,
   Calendar: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /></svg>,
@@ -57,7 +59,7 @@ const Icons = {
   Gift: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 12 20 22 4 22 4 12"></polyline><rect x="2" y="7" width="20" height="5"></rect><line x1="12" y1="22" x2="12" y2="7"></line><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path></svg>
 };
 
-const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubViewChange, periods, onUpdatePeriodWithdrawalBleed, onViewChange, runBackupNow, pregnancyAwaitingPeriod }) => {
+const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubViewChange, periods, onUpdatePeriodWithdrawalBleed, onViewChange, runBackupNow, pregnancyAwaitingPeriod, adaptiveApplied }) => {
   const bounds = settingBounds(settings);
   const { t, i18n } = useTranslation();
   const [pinInput, setPinInput] = useState('');
@@ -71,8 +73,6 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
   const [showPrivacyWarning, setShowPrivacyWarning] = useState(false);
   const [viewReport, setViewReport] = useState(false);
   const [showBirthControlDialog, setShowBirthControlDialog] = useState(false);
-  const [showAdaptiveOffWarning, setShowAdaptiveOffWarning] = useState(false);
-  const [pendingAction, setPendingAction] = useState<'bc' | 'pause' | null>(null);
   const [periodForDialog, setPeriodForDialog] = useState<PeriodRecord | null>(null);
 
   // Android back closes the open dialog instead of leaving Settings.
@@ -81,10 +81,6 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
     if (!birthControlDialogOpen) return;
     return pushBackInterceptor(() => { setShowBirthControlDialog(false); setPeriodForDialog(null); });
   }, [birthControlDialogOpen]);
-  useEffect(() => {
-    if (!showAdaptiveOffWarning) return;
-    return pushBackInterceptor(() => { setShowAdaptiveOffWarning(false); setPendingAction(null); });
-  }, [showAdaptiveOffWarning]);
   useEffect(() => {
     if (!showPrivacyWarning) return;
     return pushBackInterceptor(() => setShowPrivacyWarning(false));
@@ -110,6 +106,8 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
   const activePeriod = useMemo(() => findActivePeriod(periods, getTodayStr()), [periods]);
 
   if (subView === 'predictions') {
+    // Birth control and the pause hide these without rewriting them; the toggles show what is in effect.
+    const cycleVis = getCycleVisibility(settings);
     return (
       <div className="h-full flex flex-col bg-[#F0F2F5] animate-slide-left">
         <div
@@ -128,19 +126,19 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
         <div className="flex-1 overflow-y-auto p-6 pb-24">
           <div className="max-w-lg mx-auto space-y-8">
             <SettingCard title={t('settings.cycle_config_section')}>
-              <SettingRow label={t('settings.adaptive_prediction_label')} desc={settings.isOnBirthControl ? t('settings.on_bc_disabled') : t('settings.adaptive_prediction_desc_long')} icon={<Icons.Brain />}>
+              <SettingRow label={t('settings.adaptive_prediction_label')} desc={settings.isOnBirthControl ? t('settings.on_bc_disabled') : settings.predictionsPaused ? t('settings.on_paused_disabled') : t('settings.adaptive_prediction_desc_long')} icon={<Icons.Brain />}>
                 <Toggle label={t('settings.adaptive_prediction_label')}
-                  active={!!settings.adaptivePrediction && !settings.isOnBirthControl}
+                  active={isAdaptiveActive(settings)}
                   onClick={() => {
                     if (!settings.isOnBirthControl) {
                       const nextVal = !settings.adaptivePrediction;
                       updateInterlockedSettings({ adaptivePrediction: nextVal });
                     }
                   }}
-                  disabled={settings.isOnBirthControl}
+                  disabled={settings.isOnBirthControl || settings.predictionsPaused}
                 />
               </SettingRow>
-              {(!settings.adaptivePrediction || settings.isOnBirthControl) && (
+              {!adaptiveApplied && (
                 <>
                   <NumberSettingRow
                     label={t('settings.cycle_length_label')}
@@ -163,19 +161,20 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
                     max={bounds.period.max}
                     defaultValue={5}
                   />
-
-                  <NumberSettingRow
-                    label={t('settings.luteal_phase_label')}
-                    description={t('settings.luteal_phase_desc')}
-                    icon={<Icons.Egg />}
-                    value={settings.lutealPhaseLength}
-                    onChange={(val) => onUpdate({ ...settings, lutealPhaseLength: val })}
-                    min={bounds.luteal.min}
-                    max={bounds.luteal.max}
-                    defaultValue={14}
-                  />
                 </>
               )}
+
+              {/* Adaptive learns only cycle and period length; the luteal phase always comes from here. */}
+              <NumberSettingRow
+                label={t('settings.luteal_phase_label')}
+                description={t('settings.luteal_phase_desc')}
+                icon={<Icons.Egg />}
+                value={settings.lutealPhaseLength}
+                onChange={(val) => onUpdate({ ...settings, lutealPhaseLength: val })}
+                min={bounds.luteal.min}
+                max={bounds.luteal.max}
+                defaultValue={14}
+              />
             </SettingCard>
 
             <SettingCard title={t('settings.fertility_pms_section')}>
@@ -186,16 +185,16 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
                 mergeWithNext
               >
                 <Toggle label={t('settings.show_fertile_window')}
-                  active={settings.showFertileWindow && !settings.isOnBirthControl}
+                  active={cycleVis.fertile}
                   onClick={() => !settings.isOnBirthControl && onUpdate({
                     ...settings,
                     showFertileWindow: !settings.showFertileWindow,
                     hideFertilityLevel: false
                   })}
-                  disabled={settings.isOnBirthControl}
+                  disabled={settings.isOnBirthControl || settings.predictionsPaused}
                 />
               </SettingRow>
-              {settings.showFertileWindow && !settings.isOnBirthControl && (
+              {cycleVis.fertile && (
                 <div className="px-4 pb-4 -mt-1">
                   <div
                     className="rounded-xl overflow-hidden"
@@ -243,12 +242,12 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
                 </div>
                 <Toggle label={t('settings.show_ovulation')}
                   small
-                  active={getCycleVisibility(settings).ovulation}
+                  active={cycleVis.ovulation}
                   onClick={() => onUpdate({ ...settings, showOvulation: !settings.showOvulation })}
                   disabled={settings.isOnBirthControl || settings.predictionsPaused || settings.showFertileWindow}
                 />
               </div>
-              {settings.showFertileWindow && !settings.isOnBirthControl && (
+              {cycleVis.fertile && (
                 <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-slate-200/40">
                   <div className="min-w-0">
                     <p className="text-[11px] font-semibold text-slate-500">{t('settings.show_fertility_level')}</p>
@@ -265,10 +264,10 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
 
             <SettingCard title={t('settings.pms_window_section')}>
               <SettingRow label={t('settings.show_pms_window')} desc={t('settings.show_pms_window_desc')} icon={<Icons.Alert />} mergeWithNext>
-                <Toggle label={t('settings.show_pms_window')} active={!!settings.showPMS} onClick={() => onUpdate({ ...settings, showPMS: !settings.showPMS })} />
+                <Toggle label={t('settings.show_pms_window')} active={cycleVis.pms} onClick={() => onUpdate({ ...settings, showPMS: !settings.showPMS })} disabled={settings.predictionsPaused} />
               </SettingRow>
 
-              {settings.showPMS && (
+              {cycleVis.pms && (
                 <NumberSettingRow
                   label={t('settings.pms_window_label')}
                   description={t('settings.pms_window_desc')}
@@ -295,12 +294,7 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
                   onClick={() => {
                     if (!settings.isOnBirthControl) {
                       // Turning ON
-                      if (settings.adaptivePrediction) {
-                        setPendingAction('bc');
-                        setShowAdaptiveOffWarning(true);
-                      } else {
-                        updateInterlockedSettings({ isOnBirthControl: true });
-                      }
+                      updateInterlockedSettings({ isOnBirthControl: true });
                     } else {
                       // Turning OFF: check if there's an active period
                       if (activePeriod) {
@@ -334,12 +328,7 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
                   onClick={() => {
                     const nextVal = !settings.predictionsPaused;
                     if (nextVal) {
-                      if (settings.adaptivePrediction) {
-                        setPendingAction('pause');
-                        setShowAdaptiveOffWarning(true);
-                      } else {
-                        updateInterlockedSettings({ predictionsPaused: true });
-                      }
+                      updateInterlockedSettings({ predictionsPaused: true });
                     } else {
                       onUpdate({ ...settings, predictionsPaused: false });
                     }
@@ -398,48 +387,6 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
                   className="py-2 rounded-xl font-medium text-[11px] text-slate-500"
                 >
                   {t('common.cancel', 'Cancel')}
-                </button>
-              </div>
-            </div>
-          </>,
-          document.body
-        )}
-
-        {/* Adaptive Prediction Off Warning */}
-        {showAdaptiveOffWarning && createPortal(
-          <>
-            <div className="fixed inset-0 bg-black/40 z-[301]" onClick={() => { setShowAdaptiveOffWarning(false); setPendingAction(null); }} />
-            <div role="dialog" aria-modal="true" aria-labelledby="adaptive-off-title" className="fixed left-4 right-4 top-1/2 -translate-y-1/2 z-[302] bg-[#F0F2F5] rounded-3xl p-6 max-w-sm mx-auto overflow-hidden" style={{ boxShadow: '8px 8px 16px rgba(163, 177, 198, 0.5), -8px -8px 16px rgba(255, 255, 255, 0.8)' }}>
-              <div className="w-12 h-12 rounded-2xl bg-white flex items-center justify-center text-amber-500 mb-4" style={{ boxShadow: '4px 4px 8px rgba(163, 177, 198, 0.3), -4px -4px 8px rgba(255, 255, 255, 0.8)' }}>
-                <Icons.Brain />
-              </div>
-              <h3 id="adaptive-off-title" className="text-lg font-extrabold text-slate-700 mb-2 leading-tight">{t('settings.adaptive_prediction_off_title')}</h3>
-              <p className="text-sm text-slate-500 mb-6 leading-relaxed">
-                {t('settings.adaptive_prediction_off_desc')}
-              </p>
-              <div className="flex flex-col gap-3">
-                <button
-                  onClick={() => {
-                    if (pendingAction === 'bc') {
-                      updateInterlockedSettings({ isOnBirthControl: true });
-                    } else if (pendingAction === 'pause') {
-                      updateInterlockedSettings({ predictionsPaused: true });
-                    }
-                    setShowAdaptiveOffWarning(false);
-                    setPendingAction(null);
-                  }}
-                  className="w-full py-4 bg-[#7598a0] text-white rounded-2xl font-bold text-sm shadow-lg shadow-[#7598a0]/20 active:scale-[0.98] transition-all"
-                >
-                  {t('common.ok')}
-                </button>
-                <button
-                  onClick={() => {
-                    setShowAdaptiveOffWarning(false);
-                    setPendingAction(null);
-                  }}
-                  className="w-full py-2 text-slate-400 font-bold text-xs uppercase tracking-widest active:opacity-60 transition-all"
-                >
-                  {t('common.cancel')}
                 </button>
               </div>
             </div>
@@ -690,7 +637,6 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
             <SettingCard title="Privacy & Security">
               <SettingRow
                 label={t('settings.dark_neumorphism')}
-                desc={t('settings.dark_neumorphism_desc')}
                 icon={<Icons.Moon />}
                 last
               >
@@ -860,29 +806,7 @@ const Settings: React.FC<SettingsProps> = ({ settings, onUpdate, subView, onSubV
 
           {/* 6. Feedback */}
           <section>
-            <div className="bg-gradient-to-br from-[#7598a0] to-[#5b7a82] rounded-2xl p-6 text-white shadow-lg shadow-[#7598a0]/20 relative overflow-hidden group">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-white opacity-10 blur-2xl rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-125 transition-transform duration-700 pointer-events-none" />
-
-              <div className="relative z-10">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center text-xl backdrop-blur-sm">
-                    <Icons.Message />
-                  </div>
-                  <h3 className="text-lg font-bold">{t('settings.feedback_title')}</h3>
-                </div>
-
-                <p className="text-blue-50 text-sm leading-relaxed mb-6 font-medium">
-                  {t('settings.feedback_desc')}
-                </p>
-
-                <a
-                  href="mailto:app@mooneva.se?subject=Mooneva App Feedback"
-                  className="block w-full text-center bg-white text-[#5b7a82] py-3 rounded-xl font-bold text-sm shadow-sm active:scale-[0.98] transition-all hover:bg-slate-50"
-                >
-                  {t('settings.feedback_button')}
-                </a>
-              </div>
-            </div>
+            <FeedbackCard desc={t('settings.feedback_desc')} />
           </section>
 
           {/* 7. Star the repo */}

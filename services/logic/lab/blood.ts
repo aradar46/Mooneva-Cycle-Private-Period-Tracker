@@ -3,6 +3,7 @@
 import type { LabEvent } from './types';
 import { BLOOD_FRACTION_MAX, BLOOD_FRACTION_MIN, DEFAULT_LAB_SETTINGS } from './types';
 import { ML_PER_PBAC_POINT, pbacPoints } from './pbac';
+import { eventDate } from './periods';
 import { eventFluidMl } from './volume';
 
 /**
@@ -73,4 +74,17 @@ export const bloodDisplayMl = (b: PeriodBlood): { cupDiscMl: number; pbacMl: num
     const cupDiscMl = Math.round(b.cupDiscBloodMl);
     const pbacMl = Math.round(b.pbacRoughMl);
     return { cupDiscMl, pbacMl, totalMl: cupDiscMl + pbacMl };
+};
+
+/**
+ * Estimate per local day, oldest day first: `periodBlood` on each day's entries, in whole mL
+ * (`bloodDisplayMl`). Only days that have entries are listed. An entry counts on the day of its
+ * `at`. History's day headings and the blood-per-day chart both read this.
+ */
+export const bloodPerDay = (events: LabEvent[], bloodFraction: number): { date: string; ml: number }[] => {
+    const byDay = new Map<string, LabEvent[]>();
+    for (const e of events) byDay.set(eventDate(e), [...(byDay.get(eventDate(e)) ?? []), e]);
+    return [...byDay.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, list]) => ({ date, ml: bloodDisplayMl(periodBlood(list, bloodFraction)).totalMl }));
 };

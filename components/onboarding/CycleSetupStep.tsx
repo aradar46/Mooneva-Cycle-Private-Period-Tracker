@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { SettingCard, SettingRow, Toggle } from '../settings/SettingsUI';
 import NumberSettingRow from '../settings/NumberSettingRow';
 import { settingBounds } from '../../services/logic/cycle';
-import { applySettingsInterlocks } from '../../services/logic/settingsInterlocks';
+import { applySettingsInterlocks, getCycleVisibility, isAdaptiveActive } from '../../services/logic/settingsInterlocks';
 
 // Icons mirrored from Settings.tsx so this step matches the Cycle Management panel.
 const Icons = {
@@ -39,6 +39,8 @@ interface CycleSetupStepProps {
 const CycleSetupStep: React.FC<CycleSetupStepProps> = ({ values, onChange }) => {
     const { t } = useTranslation();
     const set = (patch: Partial<CycleSetupValues>) => onChange(applySettingsInterlocks(values, patch));
+    // Birth control and the pause hide these without rewriting them; the toggles show what is in effect.
+    const cycleVis = getCycleVisibility(values);
     const [fertilityDisclaimerExpanded, setFertilityDisclaimerExpanded] = React.useState(false);
 
     // Content usually overflows on small phones. Track scroll position so the
@@ -68,19 +70,19 @@ const CycleSetupStep: React.FC<CycleSetupStepProps> = ({ values, onChange }) => 
                     <SettingCard>
                         <SettingRow
                             label={t('settings.adaptive_prediction_label')}
-                            desc={values.isOnBirthControl ? t('settings.on_bc_disabled') : t('settings.adaptive_prediction_desc_long')}
+                            desc={values.isOnBirthControl ? t('settings.on_bc_disabled') : values.predictionsPaused ? t('settings.on_paused_disabled') : t('settings.adaptive_prediction_desc_long')}
                             icon={<Icons.Brain />}
                             last
                         >
                             <Toggle label={t('settings.adaptive_prediction_label')}
-                                active={values.adaptivePrediction && !values.isOnBirthControl}
+                                active={isAdaptiveActive(values)}
                                 onClick={() => {
                                     if (!values.isOnBirthControl) {
                                         const nextVal = !values.adaptivePrediction;
                                         set({ adaptivePrediction: nextVal });
                                     }
                                 }}
-                                disabled={values.isOnBirthControl}
+                                disabled={values.isOnBirthControl || values.predictionsPaused}
                             />
                         </SettingRow>
 
@@ -93,13 +95,13 @@ const CycleSetupStep: React.FC<CycleSetupStepProps> = ({ values, onChange }) => 
                             icon={<Icons.Egg />}
                         >
                             <Toggle label={t('settings.show_fertile_window')}
-                                active={values.showFertileWindow && !values.isOnBirthControl}
+                                active={cycleVis.fertile}
                                 onClick={() => !values.isOnBirthControl && set({ showFertileWindow: !values.showFertileWindow })}
-                                disabled={values.isOnBirthControl}
+                                disabled={values.isOnBirthControl || values.predictionsPaused}
                             />
                         </SettingRow>
 
-                        {values.showFertileWindow && !values.isOnBirthControl && (
+                        {cycleVis.fertile && (
                             <div className="px-4 pb-4 -mt-1">
                                 <div
                                     className="rounded-xl overflow-hidden"
@@ -149,12 +151,13 @@ const CycleSetupStep: React.FC<CycleSetupStepProps> = ({ values, onChange }) => 
                             icon={<Icons.Alert />}
                         >
                             <Toggle label={t('settings.show_pms_window')}
-                                active={values.showPMS}
+                                active={cycleVis.pms}
                                 onClick={() => set({ showPMS: !values.showPMS })}
+                                disabled={values.predictionsPaused}
                             />
                         </SettingRow>
 
-                        {values.showPMS && (
+                        {cycleVis.pms && (
                             <NumberSettingRow
                                 label={t('settings.pms_window_label')}
                                 description={t('settings.pms_window_desc')}

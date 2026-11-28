@@ -4,6 +4,8 @@ import { diffInDays, getTodayStr } from '../../utils/dateUtils';
 import { useTranslation } from 'react-i18next';
 import { formatNumber, useDisplayFormat } from '../../services/displayFormat';
 import { SexMarkerIcon } from './SexMarkerIcon';
+import { TestStripIcon } from './TestStripIcon';
+import { getCycleVisibility } from '../../services/logic/settingsInterlocks';
 
 interface DayCellProps {
     date: Date;
@@ -55,6 +57,11 @@ export const DayCell: React.FC<DayCellProps> = ({
     const hasSymptoms = (meta.symptoms?.length || 0) > 0;
     const isSpotting = meta.isSpotting;
     const sexType = settings.kidMode ? undefined : log?.sexType;
+    // Only a positive test gets a marker, and only where fertility signs are shown (same rule as the log input).
+    const cycleVis = getCycleVisibility(settings);
+    const hasPositiveOvulationTest = log?.ovulationTest === 'positive' && (cycleVis.fertile || cycleVis.ovulation);
+    // Not a fertility sign, so no visibility rule.
+    const hasPositivePregnancyTest = log?.pregnancyTest === 'positive';
     // The day the span was marked. The rest of the span carries the wash only, so without
     // this the start is indistinguishable from any other day inside it.
     const isPregnancyStart = !!log?.pregnancyStart;
@@ -123,6 +130,8 @@ export const DayCell: React.FC<DayCellProps> = ({
         showCycleDay && `${t('calendar.cell_cycle_day', 'cycle day')} ${formatNumber(meta.dayOfCycle!)}`,
         sexType && (sexType === 'protected' ? t('calendar.legend.protected_sex', 'Protected sex') : t('calendar.legend.unprotected_sex', 'Unprotected sex')),
         log?.pillTakenAt ? t('trends.pill_taken', 'Pill taken') : hasMeds && t('calendar.cell_meds_logged', 'Medication logged'),
+        hasPositiveOvulationTest && t('calendar.legend.ovulation_test_positive', 'Positive ovulation test'),
+        hasPositivePregnancyTest && t('calendar.legend.pregnancy_test_positive', 'Positive pregnancy test'),
         isPeriodDay && t('calendar.legend.logged_period', 'Period'),
         meta.isFertile && t('calendar.legend.fertile_window', 'Fertile Window'),
         meta.isOvulation && t('calendar.legend.ovulation_day', 'Ovulation Day'),
@@ -200,6 +209,14 @@ export const DayCell: React.FC<DayCellProps> = ({
                         <svg aria-hidden="true" className={`w-[10px] h-[10px] ${log?.pillTakenAt ? 'text-cyan-500' : 'text-violet-400'}`} viewBox="0 0 24 24" fill="currentColor">
                             <path fillRule="evenodd" d="M19.5 6.5a3.5 3.5 0 0 0-7 0v11a3.5 3.5 0 1 0 7 0v-11ZM16 2a5.5 5.5 0 0 0-5.5 5.5v11a5.5 5.5 0 1 0 11 0v-11A5.5 5.5 0 0 0 16 2Zm-3.5 5.5v4.25h7V7.5a3.5 3.5 0 1 0-7 0Z" clipRule="evenodd" />
                         </svg>
+                    )}
+                    {/* Positive ovulation test - two-line test strip */}
+                    {hasPositiveOvulationTest && (
+                        <TestStripIcon kind="ovulation" data-testid="ovulation-test-marker" className="w-[10px] h-[10px] text-teal-500" />
+                    )}
+                    {/* Positive pregnancy test - test strip with a plus */}
+                    {hasPositivePregnancyTest && (
+                        <TestStripIcon kind="pregnancy" data-testid="pregnancy-test-marker" className="w-[10px] h-[10px] text-violet-500" />
                     )}
                     {/* Notes - paperclip */}
                     {log?.notes && (

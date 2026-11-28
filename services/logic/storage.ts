@@ -80,7 +80,7 @@ const isContraceptionReminder = (value: unknown): value is ContraceptionReminder
     }
 
     if (value.method === 'pill') {
-        return true;
+        return !Object.hasOwn(value, 'repeatUntilTaken') || typeof value.repeatUntilTaken === 'boolean';
     }
 
     if (value.method === 'patch' || value.method === 'ring') {
@@ -89,6 +89,10 @@ const isContraceptionReminder = (value: unknown): value is ContraceptionReminder
 
     if (value.method === 'injection' || value.method === 'iud' || value.method === 'implant') {
         if (!Object.hasOwn(value, 'nextDate') || typeof value.nextDate !== 'string') {
+            return false;
+        }
+
+        if (Object.hasOwn(value, 'stringCheck') && typeof value.stringCheck !== 'boolean') {
             return false;
         }
 

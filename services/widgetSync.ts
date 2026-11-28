@@ -8,7 +8,6 @@ export interface WidgetSyncData {
     daysUntilPeriod: number;
     /** -1 = hidden or unknown: the widget shows "O: --". */
     daysUntilOvulation: number;
-    currentPhase: 'period' | 'fertile' | 'ovulation' | 'luteal' | 'follicular' | 'pms';
     discreteMode: boolean;
 }
 

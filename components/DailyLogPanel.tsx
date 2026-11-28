@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DailyLog, FlowIntensity, MoodOptionConfig, MOOD_OPTIONS, DischargeType, SexDriveType, SexType } from '../types';
+import { DailyLog, FlowIntensity, MoodOptionConfig, MOOD_OPTIONS, DischargeType, TestResult, SexDriveType, SexType } from '../types';
 import { getTodayStr, parseLocalDate } from '../utils/dateUtils';
 import { findActivePeriod, findPregnancySpan, getPregnancySpans } from '../services/logic/cycle';
 import { dayMonthYear } from '../services/displayFormat';
@@ -88,6 +88,8 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
         return Array.isArray(m) ? m : (m ? [m] : []);
     });
     const [discharge, setDischarge] = useState<DischargeType>(() => logs[date]?.discharge || null);
+    const [ovulationTest, setOvulationTest] = useState<TestResult | undefined>(() => logs[date]?.ovulationTest);
+    const [pregnancyTest, setPregnancyTest] = useState<TestResult | undefined>(() => logs[date]?.pregnancyTest);
     const [sexDrive, setSexDrive] = useState<SexDriveType>(() => logs[date]?.sexDrive || null);
     const [sexType, setSexType] = useState<SexType>(() => logs[date]?.sexType || null);
     const [pillTakenAt, setPillTakenAt] = useState<string | undefined>(() => logs[date]?.pillTakenAt);
@@ -99,8 +101,8 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
     const prevDateRef = useRef(date);
     const updateLogRef = useRef(updateLog);
     updateLogRef.current = updateLog;
-    const currentStateRef = useRef({ flow, symptoms, notes, mood, discharge, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd });
-    currentStateRef.current = { flow, symptoms, notes, mood, discharge, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd };
+    const currentStateRef = useRef({ flow, symptoms, notes, mood, discharge, ovulationTest, pregnancyTest, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd });
+    currentStateRef.current = { flow, symptoms, notes, mood, discharge, ovulationTest, pregnancyTest, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd };
     const isDirtyRef = useRef(false);
     const logsRef = useRef(logs);
     logsRef.current = logs;
@@ -113,7 +115,7 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
             return;
         }
         isDirtyRef.current = true;
-    }, [flow, symptoms, notes, mood, discharge, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd]);
+    }, [flow, symptoms, notes, mood, discharge, ovulationTest, pregnancyTest, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd]);
 
     // Sync state when date changes, flushing any pending unsaved changes for the previous date
     useEffect(() => {
@@ -133,6 +135,8 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
             setNotes(activeLog?.notes || '');
             setMood(activeLog?.mood ?? []);
             setDischarge(activeLog?.discharge || null);
+            setOvulationTest(activeLog?.ovulationTest);
+            setPregnancyTest(activeLog?.pregnancyTest);
             setSexDrive(activeLog?.sexDrive || null);
             setSexType(activeLog?.sexType || null);
             setPillTakenAt(activeLog?.pillTakenAt);
@@ -171,6 +175,8 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                 notes,
                 mood,
                 discharge,
+                ovulationTest,
+                pregnancyTest,
                 sexDrive,
                 sexType,
                 pillTakenAt,
@@ -183,9 +189,9 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
         // This panel never touches PeriodRecords directly, but updateLog does: writing a
         // flow here can create a period, extend a nearby one, or fill a gap day. See
         // usePersistence.updateLog. The calendar toggle is the other way in, not the only one.
-    }, [date, flow, symptoms, notes, mood, discharge, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd, updateLog]);
+    }, [date, flow, symptoms, notes, mood, discharge, ovulationTest, pregnancyTest, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd, updateLog]);
 
-    useAutoSave(saveToLog, [flow, symptoms, notes, mood, discharge, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd, saveToLog]);
+    useAutoSave(saveToLog, [flow, symptoms, notes, mood, discharge, ovulationTest, pregnancyTest, sexDrive, sexType, pillTakenAt, meds, pregnancyStart, pregnancyEnd, saveToLog]);
 
     const toggleSymptom = (sym: string) => {
         if (symptoms.includes(sym)) {
@@ -723,30 +729,21 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                                                 { id: 'sticky_creamy', label: 'log.discharge_sticky_creamy' },
                                                 { id: 'egg_white', label: 'log.discharge_egg_white' },
                                                 { id: 'unusual', label: 'log.discharge_unusual' }
-                                            ].map(opt => {
-                                                const isSelected = discharge === opt.id;
-                                                return (
-                                                    <button
-                                                        key={opt.id}
-                                                        onClick={() => setDischarge(discharge === opt.id ? null : opt.id as DischargeType)}
-                                                        aria-pressed={isSelected}
-                                                        className={`px-3 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all duration-200 border
-                                                ${isSelected
-                                                                ? 'bg-white border-[#2dd4bf] text-[#2dd4bf]'
-                                                                : 'bg-white border-transparent text-slate-400 hover:border-slate-200'}`}
-                                                        style={isSelected ? {
-                                                            boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.4), inset -2px -2px 5px rgba(255, 255, 255, 0.8)'
-                                                        } : {
-                                                            boxShadow: '4px 4px 8px rgba(163, 177, 198, 0.3), -4px -4px 8px rgba(255, 255, 255, 0.8)'
-                                                        }}
-                                                    >
-                                                        {t(opt.label)}
-                                                    </button>
-                                                );
-                                            })}
+                                            ].map(opt => (
+                                                <FertilityChip
+                                                    key={opt.id}
+                                                    isSelected={discharge === opt.id}
+                                                    onClick={() => setDischarge(discharge === opt.id ? null : opt.id as DischargeType)}
+                                                    label={t(opt.label)}
+                                                />
+                                            ))}
                                         </div>
+                                        <TestResultChips labelKey="log.ovulation_test" value={ovulationTest} onChange={setOvulationTest} />
                                     </div>
                                 )}
+
+                                {/* Not a fertility sign: shown whatever the fertility settings say. */}
+                                <TestResultChips labelKey="log.pregnancy_test" value={pregnancyTest} onChange={setPregnancyTest} />
 
                                 {!settings.kidMode && (
                                 <div className="space-y-3">
@@ -952,6 +949,52 @@ const ActionCircle: React.FC<{ onClick: () => void; label: string; icon: React.R
                 <span className="text-[9px] font-black uppercase tracking-[0.05em]">{label}</span>
             </div>
         </SelectionCircle>
+    );
+};
+
+// A single-choice fertility sign (secretions, ovulation and pregnancy tests). Tapping the selected one clears it.
+const FertilityChip: React.FC<{ isSelected: boolean; onClick: () => void; label: string }> = ({
+    isSelected, onClick, label
+}) => (
+    <button
+        onClick={onClick}
+        aria-pressed={isSelected}
+        className={`px-3 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all duration-200 border ${isSelected
+            ? 'bg-white border-[#2dd4bf] text-[#2dd4bf]'
+            : 'bg-white border-transparent text-slate-400 hover:border-slate-200'}`}
+        style={isSelected ? {
+            boxShadow: 'inset 2px 2px 5px rgba(163, 177, 198, 0.4), inset -2px -2px 5px rgba(255, 255, 255, 0.8)'
+        } : {
+            boxShadow: '4px 4px 8px rgba(163, 177, 198, 0.3), -4px -4px 8px rgba(255, 255, 255, 0.8)'
+        }}
+    >
+        {label}
+    </button>
+);
+
+// Negative / positive for a home test. `labelKey` is the heading; the choices are `${labelKey}_negative` / `_positive`.
+const TestResultChips: React.FC<{ labelKey: string; value: TestResult | undefined; onChange: (value: TestResult | undefined) => void }> = ({
+    labelKey, value, onChange
+}) => {
+    const { t } = useTranslation();
+    // The group carries the test's name, so the two "Positive" buttons are told apart by a screen reader.
+    return (
+        <div role="group" aria-label={t(labelKey)} className="space-y-3">
+            <div className="flex items-center gap-2 pl-1">
+                <span aria-hidden="true" className="text-[9px] font-black uppercase tracking-[0.2em] text-teal-400">{t(labelKey)}</span>
+                <div className="h-[1.5px] w-6 bg-teal-200 rounded-full" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+                {(['negative', 'positive'] as const).map(id => (
+                    <FertilityChip
+                        key={id}
+                        isSelected={value === id}
+                        onClick={() => onChange(value === id ? undefined : id)}
+                        label={t(`${labelKey}_${id}`)}
+                    />
+                ))}
+            </div>
+        </div>
     );
 };
 

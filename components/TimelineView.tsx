@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber, useDisplayFormat } from '../services/displayFormat';
 import { Cycle } from '../types';
-import type { PregnancySpan } from '../services/logic/cycle';
+import { cycleLengthBeforePregnancy, type PregnancySpan } from '../services/logic/cycle';
 import { addDays, diffInDays, getTodayStr, parseLocalDate } from '../utils/dateUtils';
 
 interface TimelineViewProps {
@@ -13,10 +13,12 @@ interface TimelineViewProps {
   pregnancySpans?: PregnancySpan[];
   /** `settings.historyArchivedDate`: pregnancy rows that started before it are hidden, like cycle rows. */
   archivedBefore?: string;
+  /** Called with a row's start date when the row is tapped. Optional: absent in tests that only check rendering. */
+  onSelectDate?: (date: string) => void;
   // No unused props
 }
 
-const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertileOn, pregnancySpans = [], archivedBefore }) => {
+const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertileOn, pregnancySpans = [], archivedBefore, onSelectDate }) => {
   const { t } = useTranslation();
   const [showAll, setShowAll] = React.useState(false);
   const fmt = useDisplayFormat();
@@ -30,7 +32,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
   const historyCycles = cycles.filter(c => c.startDate <= todayStr);
 
   // Every pregnancy gets its own row with its own dates and length. The cycle around it
-  // stays a normal cycle row and only carries an "Includes pregnancy" tag.
+  // carries an "Includes pregnancy" tag and its row ends where the pregnancy starts.
   const pregnancyRows = pregnancySpans.filter(sp => sp.start <= todayStr && (!archivedBefore || sp.start >= archivedBefore));
 
   type HistoryEntry =
@@ -43,6 +45,13 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
   ].sort((a, b) => b.startDate.localeCompare(a.startDate));
 
   const displayedHistory = showAll ? historyEntries : historyEntries.slice(0, 6);
+
+  // Every row is a button that opens its start day on the calendar.
+  const rowProps = (startDate: string) => ({
+    type: 'button' as const,
+    onClick: () => onSelectDate?.(startDate),
+    className: 'flex flex-col text-start transition-opacity active:opacity-60',
+  });
 
   return (
     <div className="flex flex-col">
@@ -69,11 +78,12 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
                   if (entry.kind === 'pregnancy') {
                     const span = entry.span;
                     const spanDays = diffInDays(span.end, span.start) + 1;
+                    const dates = formatPeriodRange(span.start, spanDays);
                     return (
-                      <div key={`pregnancy-${span.start}-${idx}`} className="flex flex-col">
+                      <button key={`pregnancy-${span.start}-${idx}`} {...rowProps(span.start)}>
                         <div className="flex justify-between items-end mb-[2px]">
                           <span className="timeline-date-label text-[11px] font-bold text-slate-800 uppercase tracking-wide">
-                            {formatPeriodRange(span.start, spanDays)}
+                            {dates}
                             <span className="ms-1.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[9px] font-bold normal-case text-violet-700">
                               {t('settings.pregnancy')}
                             </span>
@@ -94,15 +104,18 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
                         >
                           <div className="absolute inset-0 bg-violet-200/80" />
                         </div>
-                      </div>
+                      </button>
                     );
                   }
 
                   const cycle = entry.cycle;
-                  const cycleLenForCalc = cycle.length || 28;
+                  const isPregnancy = cycle.isPregnancy === true;
+                  // A cycle a pregnancy started inside ends, on this row, the day before the
+                  // marker: the days after it are the pregnancy row's (issue #14).
+                  const rowLength = cycleLengthBeforePregnancy(cycle, pregnancySpans);
+                  const cycleLenForCalc = rowLength || 28;
                   const periodLen = cycle.periodLength || 5;
                   const spanLen = cycle.spanDays || periodLen; // Full span for date display
-                  const isPregnancy = cycle.isPregnancy === true;
                   const isGap = cycle.isOutlier === true;
                   const isShort = cycleLenForCalc < 18;
                   // Still "invalid" for maths and fertile display, which is correct: a
@@ -124,20 +137,23 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
                   const fertileDuration = Math.max(0, fertileEndDay - fertileStartDay);
                   const fertileLeft = (fertileStartDay / cycleLenForCalc) * 100;
                   const fertileWidth = (fertileDuration / cycleLenForCalc) * 100;
-                  const showFertile = !isInvalid && fertileWidth > 0 && fertileOn;
+                  // A pregnancy cycle's window was counted back from the period after the
+                  // pregnancy, so it is not this cycle's and is not drawn.
+                  const showFertile = !isInvalid && !isPregnancy && fertileWidth > 0 && fertileOn;
+                  const dates = formatPeriodRange(cycle.startDate, spanLen);
 
                   return (
-                    <div key={`${cycle.startDate}-${idx}`} className="flex flex-col">
+                    <button key={`${cycle.startDate}-${idx}`} {...rowProps(cycle.startDate)}>
                       <div className="flex justify-between items-end mb-[2px]">
                         <span className="timeline-date-label text-[11px] font-bold text-slate-800 uppercase tracking-wide">
-                          {formatPeriodRange(cycle.startDate, spanLen)}
+                          {dates}
                           {isPregnancy && (
-                            <span className="ms-1.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[9px] font-bold normal-case text-violet-700">
-                              {t('timeline.includes_pregnancy', 'Includes pregnancy')}
+                            <span className="ms-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold normal-case text-amber-700">
+                              {t('timeline.includes_pregnancy', 'Until pregnancy')}
                             </span>
                           )}
                         </span>
-                        {cycle.length != null && (
+                        {rowLength != null && (
                           <span
                             className={`timeline-cycle-length text-xs font-extrabold tabular-nums ${isInvalid ? 'text-slate-500' : 'text-slate-800'}`}
                             title={isPregnancy
@@ -150,7 +166,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
                             }
                           >
                             {isInvalid && !isPregnancy && <span className="mr-0.5" aria-hidden="true">⚠</span>}
-                            {formatNumber(cycle.length)}
+                            {formatNumber(rowLength)}
                           </span>
                         )}
                       </div>
@@ -183,7 +199,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
                           </div>
                         )}
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>

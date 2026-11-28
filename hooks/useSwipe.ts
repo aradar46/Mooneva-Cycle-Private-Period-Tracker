@@ -1,4 +1,5 @@
 import { CSSProperties, TouchEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from '../utils/reducedMotion';
 
 interface UseSwipeOptions {
     onSwipeLeft?: () => void;
@@ -20,10 +21,6 @@ const AXIS_LOCK_PX = 12;        // finger must move this far before we treat it 
 const COMMIT_FRACTION = 0.3;    // ...or drag past 30% of the container width
 const FLICK_VELOCITY = 0.5;     // px/ms; a quick flick commits even on a short drag
 const FLICK_MIN_PX = 24;
-
-const reducedMotion = () =>
-    typeof window !== 'undefined'
-    && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Horizontal swipe with a paging animation: the content follows the finger 1:1,
@@ -62,7 +59,7 @@ export const useSwipe = ({ onSwipeLeft, onSwipeRight }: UseSwipeOptions): SwipeA
         const callback = direction === 'left' ? onSwipeLeft : onSwipeRight;
         phase.current = 'settling';
 
-        if (reducedMotion()) {
+        if (prefersReducedMotion()) {
             setAnimated(false);
             setOffset(0);
             callback?.();

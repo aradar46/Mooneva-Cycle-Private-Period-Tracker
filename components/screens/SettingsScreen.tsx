@@ -38,6 +38,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     onViewChange={setView}
                     runBackupNow={actions.runBackupNow}
                     pregnancyAwaitingPeriod={model.pregnancySpans.some(sp => sp.awaitingPeriod)}
+                    adaptiveApplied={model.cycleModel.adaptiveApplied}
                 />
             </div>
 

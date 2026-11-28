@@ -70,6 +70,27 @@ export const Icons = {
     Plus: () => <Svg size={22}><path d="M12 5v14" /><path d="M5 12h14" /></Svg>,
 };
 
+/** The (i) button at the end of a card's title row. It shows or hides the card's InfoNote, which starts hidden. */
+export const InfoButton: React.FC<{ open: boolean; onToggle: () => void; label: string }> = ({ open, onToggle, label }) => (
+    <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-label={label}
+        className="text-slate-400 hover:text-slate-600"
+    >
+        <Icons.Info />
+    </button>
+);
+
+/** A card's explanation, shown after its InfoButton is tapped. */
+export const InfoNote: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <div className="mt-4 w-full rounded-2xl bg-[#F0F2F5] p-3 text-xs text-slate-600 leading-relaxed space-y-1.5" role="note"
+        style={{ boxShadow: SHADOW_INSET }}>
+        {children}
+    </div>
+);
+
 /** Round icon button for the header, same style as the back button. */
 export const IconButton: React.FC<{ label: string; onClick: () => void; children: React.ReactNode }> = ({ label, onClick, children }) => (
     <button

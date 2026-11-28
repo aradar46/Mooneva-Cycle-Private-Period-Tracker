@@ -14,6 +14,8 @@ export const hasDailyLogContent = (log?: DailyLog | null): boolean => {
         log.notes ||
         hasMood ||
         log.discharge ||
+        log.ovulationTest ||
+        log.pregnancyTest ||
         log.sexDrive ||
         log.sexType ||
         (log.symptoms && log.symptoms.length > 0)

@@ -604,6 +604,8 @@ const DataManagementView: React.FC<DataManagementViewProps> = ({ settings, onUpd
                                     {t('settings.import_app_choose')}
                                 </button>
 
+                                <p className="text-xs text-slate-400 text-center">{t('settings.import_app_feedback')}</p>
+
                                 <input
                                     accept=".csv,.json,text/csv,application/json"
                                     className="hidden"

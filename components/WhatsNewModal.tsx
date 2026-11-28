@@ -31,11 +31,11 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
         {/* Release notes are intentionally English-only and hard-coded -- see RELEASE.md.
             Replace this list every release; do not add these strings to the locale files. */}
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-xs sm:text-sm leading-relaxed text-slate-600">
-          <li><strong>Mooneva Lab (experimental).</strong> Turn it on in Settings for a device timer and a blood estimate for cups, discs, pads and tampons. English only for now.</li>
-          <li><strong>Your own symptoms and moods.</strong> Add them in the day log. They show in Trends and in the doctor report.</li>
-          <li><strong>Pregnancy:</strong> set the end date yourself, and each pregnancy gets its own row in History.</li>
-          <li><strong>Discreet notifications</strong> on their own, and "Show ovulation day" without fertility wording.</li>
-          <li><strong>Import from SimpleInnovation</strong>, plus many fixes for screen readers, dark mode, Persian and Arabic.</li>
+          <li><strong>Mooneva Lab in your language.</strong> All 14 languages, blood per day, and a cleaner page.</li>
+          <li><strong>Log ovulation (LH) and pregnancy tests.</strong> A positive test shows how many weeks since your last period.</li>
+          <li><strong>Smarter predictions:</strong> a late period pauses new forecasts until you log one, and adaptive mode uses up to your last 6 cycles.</li>
+          <li><strong>Tap a history row</strong> to open its month. Also a themed app icon, a widget that follows dark mode, and a doctor report that lists every symptom.</li>
+          <li>Other fixes.</li>
         </ul>
 
         <p dir="auto" className="mt-5 rounded-2xl bg-[#F0F4F6] px-4 py-3.5 text-center text-xs sm:text-sm leading-relaxed text-slate-600">

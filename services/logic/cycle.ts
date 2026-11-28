@@ -57,6 +57,24 @@ export const findActivePeriod = (
     date: string
 ): PeriodRecord | undefined => periods.find(p => isDateInPeriod(p, date));
 
+/**
+ * Whole weeks and leftover days from the start of the latest period on or before `date`
+ * (the start day itself is 0 weeks 0 days). Read straight from the periods, not the
+ * forecast, so it still answers while predictions are paused, stale or in a pregnancy.
+ */
+export const timeSinceLastPeriod = (
+    periods: PeriodRecord[],
+    date: string
+): { weeks: number; days: number } | undefined => {
+    const start = periods.reduce<string | undefined>(
+        (latest, p) => (p.startDate <= date && (!latest || p.startDate > latest) ? p.startDate : latest),
+        undefined
+    );
+    if (!start) return undefined;
+    const elapsed = diffInDays(date, start);
+    return { weeks: Math.floor(elapsed / 7), days: elapsed % 7 };
+};
+
 // --- Pregnancy Spans ---
 
 export interface PregnancySpan {
@@ -122,8 +140,8 @@ export const findPregnancySpan = (
 
 /**
  * Tags the cycle a pregnancy started inside, so history and the clinical report can say
- * "pregnancy" rather than "tracking gap (not logged)". Nothing that computes a number
- * reads this flag: the span is already excluded from averages for being an outlier.
+ * "pregnancy" rather than "tracking gap (not logged)". `getEligibleCycles` drops a tagged
+ * cycle from averages, and `buildCycleModel` gives it no ovulation, fertile or PMS day.
  */
 export const cycleCoversDate = (cycle: Cycle, date: string): boolean =>
     !!cycle.length && date >= cycle.startDate && date <= addDays(cycle.startDate, cycle.length - 1);
@@ -133,6 +151,18 @@ export const markPregnancyCycles = (cycles: Cycle[], spans: PregnancySpan[]): Cy
     return cycles.map(c =>
         spans.some(s => cycleCoversDate(c, s.start)) ? { ...c, isPregnancy: true } : c
     );
+};
+
+/**
+ * The length history and the clinical report print for a cycle. A cycle a pregnancy started
+ * inside ends the day before the marker, because the days after it are the pregnancy's
+ * (issue #14). Every other cycle prints `length`. `Cycle.length` itself stays period to
+ * period: averages, predictions and trends read that.
+ */
+export const cycleLengthBeforePregnancy = (cycle: Cycle, spans: PregnancySpan[]): number | undefined => {
+    if (!cycle.isPregnancy) return cycle.length;
+    const pregnancyStart = spans.find(sp => cycleCoversDate(cycle, sp.start))?.start;
+    return pregnancyStart ? diffInDays(pregnancyStart, cycle.startDate) : cycle.length;
 };
 
 export const findNearbyPeriod = (
@@ -162,6 +192,8 @@ export const findNearbyPeriod = (
 
 // Adaptive Prediction Constants
 const MIN_ADAPTIVE_CYCLES = 3;
+/** Most recent eligible cycles the adaptive average reads; older ones are ignored. */
+const MAX_ADAPTIVE_CYCLES = 6;
 
 /**
  * Generic helper to clamp and round a value within a range.
@@ -183,9 +215,9 @@ const normalizePeriodLength = (length: number): number => clampAndRound(length, 
 
 
 /**
- * The one place lengths are clamped and conflicts resolved. Luteal can never be longer
- * than the cycle minus the period (ovulation would land inside the period), and PMS must
- * leave at least one luteal day before it.
+ * The one place lengths are clamped and conflicts resolved. Luteal must leave the ovulation
+ * inside its own cycle (it may fall on a period day), and PMS must leave at least one luteal
+ * day before it.
  */
 export const resolveCycleRules = (raw: {
     cycleLength: number;
@@ -195,33 +227,35 @@ export const resolveCycleRules = (raw: {
 }) => {
     const cycleLength = normalizeCycleLength(raw.cycleLength);
     const periodLength = normalizePeriodLength(raw.periodLength);
-    const luteal = fitLuteal(raw.lutealPhaseLength, cycleLength, periodLength);
+    const luteal = fitLuteal(raw.lutealPhaseLength, cycleLength);
     const pms = Math.max(0, Math.min(raw.pmsLength, luteal - 1));
     return { cycleLength, periodLength, luteal, pms };
 };
 
-/** Luteal never exceeds the room left after the period (see resolveCycleRules), so the range shrinks with it. */
-const lutealBounds = (room: number) => {
-    const max = Math.max(1, Math.min(18, room));
+/** Luteal never exceeds the cycle minus one day (see fitLuteal), so the range shrinks with a short cycle. */
+const lutealBounds = (cycleLength: number) => {
+    const max = Math.max(1, Math.min(18, cycleLength - 1));
     return { min: Math.min(10, max), max };
 };
 
 /**
- * The luteal length that fits one cycle: never longer than the cycle minus its period, at least 1.
+ * The luteal length that fits one cycle: at least 1 and at most the cycle minus one day, so
+ * ovulation (next start - luteal) stays inside its own cycle. It is not pulled out of the
+ * period: the fertile days may overlap bleeding, the same in past, running and predicted cycles.
  * resolveCycleRules (settings cycle) and getPastCycles (a real cycle) both use it.
  */
-export const fitLuteal = (luteal: number, cycleLength: number, periodDays: number): number =>
-    Math.max(1, Math.min(luteal, cycleLength - periodDays));
+export const fitLuteal = (luteal: number, cycleLength: number): number =>
+    Math.max(1, Math.min(luteal, cycleLength - 1));
 
 /**
  * Stepper limits for the four length settings, derived from the same rules as
  * resolveCycleRules so a stepper can never offer a value the model would cut or an
  * inverted range. The cycle minimum stays 21 (stored values below it are never blocked).
  */
-export const settingBounds = (s: { cycleLength: number; periodLength: number; lutealPhaseLength: number }) => ({
+export const settingBounds = (s: { cycleLength: number; lutealPhaseLength: number }) => ({
     cycle: { min: 21, max: MAX_CYCLE_LENGTH },
     period: { min: 2, max: MAX_PERIOD_DAYS },
-    luteal: lutealBounds(s.cycleLength - s.periodLength),
+    luteal: lutealBounds(s.cycleLength),
     pms: { min: 1, max: Math.max(1, Math.min(MAX_PMS_DAYS, s.lutealPhaseLength - 1)) },
 });
 
@@ -291,7 +325,7 @@ export const getPastCycles = (
         } else if (lutealPhaseLength) {
             // Next period start is next.startDate
             // Ovulation = Next Period Start - Luteal
-            ovulationDate = addDays(next.startDate, -fitLuteal(lutealPhaseLength, cycleLength, spanDays));
+            ovulationDate = addDays(next.startDate, -fitLuteal(lutealPhaseLength, cycleLength));
             fertileStart = addDays(ovulationDate, -5);
             fertileEnd = ovulationDate; // window closes at ovulation
         }
@@ -358,15 +392,15 @@ export const averagePeriodLength = (cycles: Cycle[]): number | null => {
 /**
  * Computes adaptive cycle and period lengths dynamically from history.
  * Logic: requires at least MIN_ADAPTIVE_CYCLES (3) eligible cycles, then takes
- * a plain (untrimmed) mean of the last 3 eligible cycles - regardless of how
- * many more eligible cycles exist beyond that.
+ * a plain (untrimmed) mean of the last MAX_ADAPTIVE_CYCLES (6) eligible cycles,
+ * or of all of them when there are fewer. Older cycles are ignored.
  */
 export const computeAdaptiveLengths = (eligibleCycles: Cycle[]) => {
     // We need at least 3 cycles to be safe
     if (eligibleCycles.length < MIN_ADAPTIVE_CYCLES) return null;
 
-    // User-Intent Model: Simple Mean of last 3 cycles
-    const recent = eligibleCycles.slice(-3);
+    // User-Intent Model: Simple Mean of the last up to 6 cycles
+    const recent = eligibleCycles.slice(-MAX_ADAPTIVE_CYCLES);
 
     const getSimpleMean = (values: number[]) => {
         return Math.round(values.reduce((a, b) => a + b, 0) / values.length);

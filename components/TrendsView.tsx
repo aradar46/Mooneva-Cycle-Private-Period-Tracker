@@ -4,6 +4,7 @@ import { DailyLog, Cycle, SymptomConfig, PeriodRecord, AppSettings, MOOD_OPTIONS
 import { toLocalISOString, getTimestamp, diffInDays, addDays } from '../utils/dateUtils';
 import { CUSTOM_MOOD_COLORS, isCustomMood, isCustomSymptom } from '../services/logic/logNames';
 import { averageCycleLength, averagePeriodLength, getEligibleCycles, getPregnancySpans, isCycleOutlier } from '../services/logic/cycle';
+import { isAdaptiveActive } from '../services/logic/settingsInterlocks';
 
 /** The heatmaps run to the longest cycle in range, never past this. 45 is where
  *  `isCycleEligibleForAverage` stops calling a cycle normal; beyond it the days belong to a
@@ -516,7 +517,7 @@ const TrendsView: React.FC<TrendsViewProps> = ({ logs, cycles, periods, settings
             ))}
           </div>
 
-          {settings.adaptivePrediction && !settings.isOnBirthControl && (
+          {isAdaptiveActive(settings) && (
             <div className="px-1">
               {(() => {
                 // Same rule the prediction model uses, not a local copy of it. The

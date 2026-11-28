@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../../services/displayFormat';
 import { REFERENCE_ML, bloodDisplayMl, type PeriodBlood } from '../../services/logic/lab';
-import { Card, FLUID_COLOR, Icons } from './ui';
+import { Card, FLUID_COLOR, InfoButton, InfoNote } from './ui';
 
 const MAX_SCALE = 120; // mL at the end of the gauge
 const RADIUS = 80;
@@ -47,15 +47,7 @@ export const BloodGauge: React.FC<{ current?: PeriodBlood; last?: PeriodBlood }>
         <Card className="flex flex-col items-center">
             <div className="w-full flex items-center gap-2 mb-4">
                 <h2 className="text-sm font-extrabold tracking-[0.12em] text-slate-800 uppercase flex-1">{t(current ? 'lab.gauge.title' : 'lab.gauge.last_title')}</h2>
-                <button
-                    type="button"
-                    onClick={() => setShowInfo(v => !v)}
-                    aria-expanded={showInfo}
-                    aria-label={t('lab.gauge.info_label')}
-                    className="text-slate-400 hover:text-slate-600"
-                >
-                    <Icons.Info />
-                </button>
+                <InfoButton open={showInfo} onToggle={() => setShowInfo(v => !v)} label={t('lab.gauge.info_label')} />
             </div>
 
             <div className="relative w-64 h-32 overflow-hidden" role="img" aria-label={current
@@ -90,13 +82,12 @@ export const BloodGauge: React.FC<{ current?: PeriodBlood; last?: PeriodBlood }>
             )}
 
             {showInfo && (
-                <div className="mt-4 w-full rounded-2xl bg-[#F0F2F5] p-3 text-xs text-slate-600 leading-relaxed space-y-1.5" role="note"
-                    style={{ boxShadow: 'inset 3px 3px 6px rgba(163, 177, 198, 0.4), inset -3px -3px 6px rgba(255, 255, 255, 0.8)' }}>
+                <InfoNote>
                     <p>{t('lab.gauge.info_estimate')}</p>
                     <p>{t('lab.gauge.info_line')}</p>
                     <p>{t('lab.gauge.info_fraction')}</p>
                     <p>{t('lab.gauge.info_pbac')}</p>
-                </div>
+                </InfoNote>
             )}
         </Card>
     );

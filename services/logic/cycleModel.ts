@@ -1,7 +1,8 @@
 import type { AppSettings, PeriodRecord } from '../../types';
 import { addDays, diffInDays } from '../../utils/dateUtils';
-import { computeAdaptiveLengths, getEligibleCycles, getPastCycles, isCycleOutlier, markPregnancyCycles, resolveCycleRules } from './cycle';
+import { computeAdaptiveLengths, findPregnancySpan, getEligibleCycles, getPastCycles, isCycleOutlier, markPregnancyCycles, resolveCycleRules } from './cycle';
 import type { PregnancySpan } from './cycle';
+import { isAdaptiveActive } from './settingsInterlocks';
 import type { CycleDayPhase } from './status';
 
 /** The fertile window is the ovulation day and the five days before it. */
@@ -44,11 +45,14 @@ export type CycleModelSettings = Pick<
 /**
  * One model of "which phase is this date in", built once per data change.
  * Past dates come from the real cycles. The latest cycle runs until the expected next
- * start (and through today when that is late). Later dates follow the schedule
- * latest start + k x cycle length. A stale or paused record forecasts nothing.
+ * start; later dates follow latest start + k x cycle length. From the expected start on
+ * (the due day included; the day after it the period is late) the latest cycle runs on with
+ * no end and nothing new is forecast until a period is logged. A stale or paused record forecasts nothing.
  * `awaitingPregnancyStart` is the start of a pregnancy no period has followed. From that
  * date on nothing is forecast, until a period starts (then the caller stops passing it).
- * `pregnancySpans` lets the adaptive average skip the cycle a pregnancy started inside.
+ * `pregnancySpans` lets the adaptive average skip the cycle a pregnancy started inside. That
+ * past cycle also has no ovulation, fertile or PMS day (they would be counted back from the
+ * period after the pregnancy), and its days inside the span have no cycle day or phase.
  * Periods before `historyArchivedDate` are dropped: no past-cycle flags for those days.
  */
 export const buildCycleModel = (
@@ -64,10 +68,10 @@ export const buildCycleModel = (
     }
     let cycleLength = settings.cycleLength;
     let periodLength = settings.periodLength;
-    if (settings.adaptivePrediction && !settings.isOnBirthControl) {
-        const adaptive = computeAdaptiveLengths(getEligibleCycles(markPregnancyCycles(getPastCycles(periods), pregnancySpans)));
-        if (adaptive) ({ cycleLength, periodLength } = adaptive);
-    }
+    const adaptive = isAdaptiveActive(settings)
+        ? computeAdaptiveLengths(getEligibleCycles(markPregnancyCycles(getPastCycles(periods), pregnancySpans)))
+        : null;
+    if (adaptive) ({ cycleLength, periodLength } = adaptive);
     const rules = resolveCycleRules({
         cycleLength,
         periodLength,
@@ -75,14 +79,15 @@ export const buildCycleModel = (
         pmsLength: settings.pmsLength,
     });
 
-    // getPastCycles fits the user's luteal to each cycle's real length and period, and leaves
-    // the ovulation out of cycles that may not have one.
-    const closed = getPastCycles(periods, undefined, Math.max(1, settings.lutealPhaseLength)).map(c => ({
+    // getPastCycles fits the user's luteal to each cycle's real length (the same fitLuteal as rules), and leaves
+    // the ovulation out of cycles that may not have one. A cycle a pregnancy started inside has none:
+    // it would be counted back from the period after the pregnancy.
+    const closed = markPregnancyCycles(getPastCycles(periods, undefined, Math.max(1, settings.lutealPhaseLength)), pregnancySpans).map(c => ({
         start: c.startDate,
         next: addDays(c.startDate, c.length!),
         length: c.length!,
         span: c.spanDays!,
-        ov: c.ovulationDate ?? null,
+        ov: c.isPregnancy ? null : c.ovulationDate ?? null,
     }));
     const latest = periods.reduce<PeriodRecord | null>((a, p) => (!a || p.startDate > a.startDate ? p : a), null);
     const starts = latest ? [...closed.map(c => c.start), latest.startDate] : [];
@@ -91,7 +96,8 @@ export const buildCycleModel = (
 
     const lastStart = latest?.startDate ?? '';
     const expected = forecasts ? addDays(lastStart, rules.cycleLength) : null;
-    const runEnd = expected ? (expected > today ? addDays(expected, -1) : today) : '';
+    // Due today or late: the running cycle has no end yet. Only a day after the due day is late (lateDays > 0).
+    const dueOrLate = !!expected && today >= expected;
 
     const blank = (date: string, kind: CycleDayKind): CycleDayInfo => ({
         date, kind, cycleStart: null, cycleDay: null, cycleLength: null, periodLength: null, phase: null,
@@ -135,6 +141,8 @@ export const buildCycleModel = (
         }
         if (lo < closed.length) {
             const c = closed[lo];
+            // A pregnancy day is not a cycle day. Its span always ends before the next period, so it sits inside this cycle.
+            if (findPregnancySpan(pregnancySpans, date)) return blank(date, 'past');
             return info(date, 'past', c.start, c.length, c.span, c.next, c.ov, false, false);
         }
         if (!expected) {
@@ -144,15 +152,14 @@ export const buildCycleModel = (
                 : blank(date, 'none');
         }
 
-        if (date <= runEnd) {
-            // Past the expected start the cycle is late, but its flags follow the schedule
-            // (latest start + k x cycle length), the same one the predicted days after today use.
-            const k = Math.floor(diffInDays(date, lastStart) / rules.cycleLength);
-            const late = k >= 1;
-            const next = addDays(lastStart, (k + 1) * rules.cycleLength);
-            return info(date, 'running', lastStart, rules.cycleLength, latest!.days, next,
-                addDays(next, -rules.luteal), true, late && date <= addDays(addDays(lastStart, k * rules.cycleLength), rules.periodLength - 1),
-                date === today && today > expected ? diffInDays(today, expected) : 0);
+        if (date < expected || dueOrLate) {
+            // From the expected start on (due today, or late) the cycle keeps running and nothing new
+            // is forecast: no ovulation, fertile or PMS day and no next cycle, until a period is
+            // logged. Only the expected period itself stays marked.
+            return info(date, 'running', lastStart, rules.cycleLength, latest!.days, expected,
+                date >= expected ? null : addDays(expected, -rules.luteal), true,
+                date >= expected && date <= addDays(expected, rules.periodLength - 1),
+                date === today && dueOrLate ? diffInDays(today, expected) : 0);
         }
         const start = addDays(lastStart, Math.floor(diffInDays(date, lastStart) / rules.cycleLength) * rules.cycleLength);
         const next = addDays(start, rules.cycleLength);
@@ -171,6 +178,8 @@ export const buildCycleModel = (
         fertileNext: upcoming ? { start: addDays(upcoming, -rules.luteal - FERTILE_DAYS_BEFORE_OVULATION), end: addDays(upcoming, -rules.luteal) } : null,
         pmsNext: upcoming ? { start: addDays(upcoming, -rules.pms), end: addDays(upcoming, -1) } : null,
         isStale,
+        /** The cycle and period lengths come from history (adaptive on and enough eligible cycles), not from settings. */
+        adaptiveApplied: !!adaptive,
     };
 };
 

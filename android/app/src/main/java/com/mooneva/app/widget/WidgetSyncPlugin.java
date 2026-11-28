@@ -35,7 +35,6 @@ public class WidgetSyncPlugin extends Plugin {
         int cycleLength = call.getInt("cycleLength", 28);
         int daysUntilPeriod = call.getInt("daysUntilPeriod", -1);
         int daysUntilOvulation = call.getInt("daysUntilOvulation", -1);
-        String currentPhase = call.getString("currentPhase", "follicular");
         boolean discreteMode = call.getBoolean("discreteMode", false);
 
         Context context = getContext();
@@ -53,7 +52,8 @@ public class WidgetSyncPlugin extends Plugin {
         editor.putInt(CycleBarWidgetProvider.KEY_CYCLE_LENGTH, cycleLength);
         editor.putInt(CycleBarWidgetProvider.KEY_DAYS_UNTIL_PERIOD, daysUntilPeriod);
         editor.putInt(CycleBarWidgetProvider.KEY_DAYS_UNTIL_OVULATION, daysUntilOvulation);
-        editor.putString(CycleBarWidgetProvider.KEY_CURRENT_PHASE, currentPhase);
+        // Older versions stored an unused phase name here; drop it from this plaintext store.
+        editor.remove("current_phase");
         editor.putBoolean(CycleBarWidgetProvider.KEY_DISCRETE_MODE, discreteMode);
         editor.apply();
 

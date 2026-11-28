@@ -31,6 +31,8 @@ export const MOOD_OPTIONS: MoodOptionConfig[] = [
 export type DischargeType = 'dry' | 'sticky_creamy' | 'egg_white' | 'unusual' | null;
 export type SexDriveType = 'high' | 'medium' | 'low' | null;
 export type SexType = 'protected' | 'unprotected' | null;
+/** Home test result (ovulation/LH, pregnancy). Logged only: it never changes the forecast. */
+export type TestResult = 'negative' | 'positive';
 
 export interface DailyLog {
   date: string; // ISO YYYY-MM-DD
@@ -39,6 +41,8 @@ export interface DailyLog {
   notes: string;
   mood?: string[]; // MOOD_OPTIONS ids; legacy single-string logs are migrated on load
   discharge?: DischargeType;
+  ovulationTest?: TestResult;
+  pregnancyTest?: TestResult;
   sexDrive?: SexDriveType;
   sexType?: SexType;
   pillTakenAt?: string; // Local HH:mm time when birth control pill was taken
@@ -92,7 +96,13 @@ export interface SymptomConfig {
 }
 
 export type ContraceptionReminder =
-  | { enabled: boolean; method: 'pill'; time: string }
+  | {
+      enabled: boolean;
+      method: 'pill';
+      time: string;
+      /** Remind again every 30 minutes, up to 3 times, until the day's pill is logged as taken. Absent = off. */
+      repeatUntilTaken?: boolean;
+    }
   | { enabled: boolean; method: 'patch' | 'ring'; time: string; anchorDate: string }
   | {
       enabled: boolean;
@@ -100,6 +110,8 @@ export type ContraceptionReminder =
       time: string;
       nextDate: string;
       warningDays?: number;
+      /** IUD only: also remind to check the strings 3 days after each period ends. Absent = off. */
+      stringCheck?: boolean;
     };
 
 export interface AppSettings {

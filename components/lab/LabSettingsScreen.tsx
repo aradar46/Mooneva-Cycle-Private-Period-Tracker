@@ -56,7 +56,7 @@ export const LabSettingsScreen: React.FC<{ onBack: () => void }> = ({ onBack }) 
 
                 <Card className="!p-4 space-y-3">
                     <h2 className="text-xs font-extrabold tracking-[0.12em] text-slate-700 uppercase">{t('lab.settings.fraction_title')}</h2>
-                    <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center justify-between gap-3 text-sm">
                         <label htmlFor="lab-fraction" className="text-slate-600">{t('lab.settings.fraction_label')}</label>
                         <span className="font-semibold text-slate-700">{formatNumber(percent)}%</span>
                     </div>

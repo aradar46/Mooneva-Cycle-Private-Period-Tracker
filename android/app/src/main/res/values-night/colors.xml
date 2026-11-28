@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widget, dark. Taken from the app's dark theme
+         (body[data-theme="dark-neumorphism"] in index.css). -->
+    <color name="widget_bg_start">#252c33</color>        <!-- surface-alt -->
+    <color name="widget_bg_center">#20262c</color>       <!-- app-bg -->
+    <color name="widget_bg_end">#171c21</color>          <!-- dark value of bg-[#E8EAED] -->
+    <color name="widget_stroke">#38B8C6C9</color>        <!-- border-soft, rgba(184, 198, 201, 0.22) -->
+    <color name="widget_progress_track">#171c21</color>  <!-- dark value of bg-[#E8EAED], the app's toggle track -->
+    <color name="widget_text_primary">#edf5f3</color>    <!-- text-primary -->
+    <color name="widget_text_secondary">#b8c6c9</color>  <!-- text-secondary -->
+    <color name="widget_text_muted">#9aadb3</color>      <!-- text-muted -->
+</resources>

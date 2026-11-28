@@ -2,6 +2,18 @@
 
 All notable changes to Mooneva Cycle. Versions follow the Android `versionCode` / iOS build numbers used at release time.
 
+## 3.1.0 (Android versionCode 27, iOS build 30)
+
+- **Mooneva Lab in every language.** Lab is translated into all 14 languages. Lab home has a short intro, the page title "Mooneva Lab", an estimated-blood-per-day chart, and History shows the estimate for each day. Chart explanations sit behind an (i) button, and the page ends with the feedback card.
+- **New: log ovulation (LH) and pregnancy test results.** A positive pregnancy test shows how many weeks have passed since your last period. Both show in the day preview, the calendar and the doctor report.
+- **New: pill reminder that repeats until taken** (optional), and an optional **IUD string-check reminder** after each period.
+- **Predictions.** A late period no longer forecasts a new fertile window or cycle until you log a period; the day the period is due shows no phase or fertility tag; fertile days may overlap the period; adaptive prediction averages up to your last 6 cycles, and cycle and period length stay editable until it has 3. Turning birth control or pause off brings your fertile window, ovulation, PMS and adaptive settings back.
+- **History.** Tap a row to open its month. A cycle that runs into a pregnancy ends where the pregnancy starts, with an "Until pregnancy" tag.
+- **Android:** themed (monochrome) app icon, and the widget follows the phone's dark mode.
+- **Doctor report** lists every symptom, keeps column widths across pages, and shows the whole date in the range boxes.
+- Arabic uses 0-9 digits, Persian keeps its own; "Mooneva" is no longer spelled out in Arabic or Persian letters; French uses "vous" everywhere.
+- Settings: "Dark Neumorphism" is now "Dark mode". Drip imports keep sex records. Many smaller fixes.
+
 ## 3.0.0 (Android versionCode 26, iOS build 29)
 
 - **New: Mooneva Lab (experimental, English only, off by default).** Turn it on in Settings to get a Lab tab with a timer for the cup, disc, pad or tampon you are using, a reminder before it is full and again 1, 3 and 6 hours after it was due, and an estimate of the blood lost per period, with the studies it is based on. Mooneva discs come as presets in both sizes (Small 30 mL, Regular 60 mL). An overdue timer stays on screen until you log a change or say you stopped. Lab data is part of the backup, and the tab is hidden in discrete mode.

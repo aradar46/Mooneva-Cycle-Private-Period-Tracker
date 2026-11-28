@@ -12,9 +12,10 @@ import { useMooneva } from '../../contexts/MoonevaContext';
 import { useTranslation } from 'react-i18next';
 import { useDiscreteMode } from '../../hooks/useDiscreteMode';
 import { SubViewType, ViewType } from '../../hooks/useAppNavigation';
-import { toLocalISOString } from '../../utils/dateUtils';
+import { parseLocalDate, toLocalISOString } from '../../utils/dateUtils';
 import { getCycleVisibility } from '../../services/logic/settingsInterlocks';
 import { hasDailyLogContent } from '../../utils/dailyLogContent';
+import { prefersReducedMotion } from '../../utils/reducedMotion';
 import { DailyLog, PeriodRecord } from '../../types';
 import { findActivePeriod, findPregnancySpan, getPregnancySpans } from '../../services/logic/cycle';
 
@@ -149,6 +150,20 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         }
     };
 
+    // History row tap: show that row's month (Calendar converts it to Jalaali when that is the
+    // calendar in use) and preview its start day. Always the preview, never the editor: a
+    // period's first day often has no daily log (the period lives in PeriodRecord), and the
+    // preview still shows which period day it is. In period edit mode the row only changes the month.
+    // The history sits below the calendar, so scroll back up to show the month and the preview.
+    const mainRef = React.useRef<HTMLElement>(null);
+    const handleHistorySelect = (dateStr: string) => {
+        mainRef.current?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        setCurrentDate(parseLocalDate(dateStr));
+        if (isCalendarEditMode) return;
+        setEditDate(null);
+        setPreviewDate(dateStr);
+    };
+
     // --- Swipe Navigation ---
     const nextMonth = () => setCurrentDate(curr => new Date(curr.getFullYear(), curr.getMonth() + 1, 1));
     const prevMonth = () => setCurrentDate(curr => new Date(curr.getFullYear(), curr.getMonth() - 1, 1));
@@ -226,6 +241,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             )}
 
             <main
+                ref={mainRef}
                 className="flex-1 overflow-y-auto overflow-x-hidden px-[max(16px,calc((100%_-_32rem)/2))] pt-[20px] pb-32 relative z-10 no-scrollbar"
             >
                 {!isCloaked && (
@@ -283,6 +299,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                                     showFertile={getCycleVisibility(settings).fertile}
                                     pregnancySpans={model.pregnancySpans}
                                     archivedBefore={settings.historyArchivedDate}
+                                    onSelectDate={handleHistorySelect}
                                 />
                             </div>
                         )}

@@ -4,7 +4,7 @@ import { useMooneva } from '../contexts/MoonevaContext';
 import { MOOD_OPTIONS } from '../types';
 import { diffInDays } from '../utils/dateUtils';
 import { hasDailyLogContent } from '../utils/dailyLogContent';
-import { findActivePeriod } from '../services/logic/cycle';
+import { findActivePeriod, timeSinceLastPeriod } from '../services/logic/cycle';
 import { CUSTOM_MOOD_COLORS, isCustomMood, moodLabel, symptomLabel } from '../services/logic/logNames';
 
 interface DayPreviewProps {
@@ -22,6 +22,8 @@ export const DayPreview: React.FC<DayPreviewProps> = ({ date, onClose, onEdit })
     const log = logs[date];
     const meta = getDayMeta(date);
     const activePeriod = findActivePeriod(periods, date);
+    // On a positive pregnancy test: weeks and days since the last period started.
+    const sinceLastPeriod = log?.pregnancyTest === 'positive' ? timeSinceLastPeriod(periods, date) : undefined;
 
     const hasContent = hasDailyLogContent(log);
 
@@ -145,7 +147,7 @@ export const DayPreview: React.FC<DayPreviewProps> = ({ date, onClose, onEdit })
             {/* Content Body */}
             <div className="space-y-2 px-1">
                 {/* Symptoms & Vitals */}
-                {(log?.symptoms?.length > 0 || log?.discharge || (!settings.kidMode && (log?.sexDrive || log?.sexType)) || log?.pillTakenAt || (log?.meds?.length ?? 0) > 0 || activePeriod?.isWithdrawalBleed || activePeriod?.ignoreForAverages) && (
+                {(log?.symptoms?.length > 0 || log?.discharge || log?.ovulationTest || log?.pregnancyTest || (!settings.kidMode && (log?.sexDrive || log?.sexType)) || log?.pillTakenAt || (log?.meds?.length ?? 0) > 0 || activePeriod?.isWithdrawalBleed || activePeriod?.ignoreForAverages) && (
                     <div className="flex flex-wrap items-center gap-1.5">
                         {log?.symptoms?.map((s) => (
                             <span key={s} className="day-preview-tag day-preview-tag-neutral text-[10px] font-bold text-slate-500 bg-white/50 px-2 py-0.5 rounded-full">
@@ -157,6 +159,24 @@ export const DayPreview: React.FC<DayPreviewProps> = ({ date, onClose, onEdit })
                                 {isRtl
                                     ? `${t('log.secretions')} ${t(`log.discharge_${log.discharge}`, log.discharge)}`
                                     : `${t(`log.discharge_${log.discharge}`, log.discharge)} ${t('log.secretions')}`}
+                            </span>
+                        )}
+                        {log?.ovulationTest && (
+                            <span className="day-preview-tag day-preview-tag-fertility text-[10px] font-bold text-teal-600 bg-teal-50/50 px-2 py-0.5 rounded-full uppercase tracking-tighter">
+                                {t('log.ovulation_test')}: {t(`log.ovulation_test_${log.ovulationTest}`)}
+                            </span>
+                        )}
+                        {log?.pregnancyTest && (
+                            <span className="day-preview-tag day-preview-tag-pregnancy text-[10px] font-bold text-violet-600 bg-violet-50/50 px-2 py-0.5 rounded-full uppercase tracking-tighter">
+                                {t('log.pregnancy_test')}: {t(`log.pregnancy_test_${log.pregnancyTest}`)}
+                            </span>
+                        )}
+                        {sinceLastPeriod && (
+                            <span data-testid="weeks-since-period" className="day-preview-tag day-preview-tag-pregnancy text-[10px] font-bold text-violet-600 bg-violet-50/50 px-2 py-0.5 rounded-full">
+                                {t('log.since_last_period', {
+                                    weeks: t('log.week_count', { count: sinceLastPeriod.weeks }),
+                                    days: t('log.day_count', { count: sinceLastPeriod.days }),
+                                })}
                             </span>
                         )}
                         {!settings.kidMode && log?.sexDrive && (

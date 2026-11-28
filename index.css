@@ -64,6 +64,23 @@
   src: url('/fonts/Sahel-Black-FD-WOL.woff2') format('woff2');
 }
 
+/* Sahel ships only as FD (Farsi Digits): it draws 0-9 with Persian shapes. Arabic shows
+   Latin digits (services/displayFormat.ts), so in Arabic the digits 0-9 come from the
+   bundled Poppins and everything else stays Sahel. Persian keeps Sahel's digits. */
+@font-face {
+  font-family: 'Latin Digits';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/poppins-latin.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
+
+html[lang|="ar"],
+html[lang|="ar"] * {
+  font-family: 'Latin Digits', 'Sahel', sans-serif !important;
+}
+
 /* Persian font weight cap - heavy fonts don't render well with Persian script */
 html[lang="fa"] * {
   font-weight: clamp(100, var(--tw-font-weight, 400), 600) !important;
@@ -232,6 +249,10 @@ body[data-theme="dark-neumorphism"] [class~="bg-blue-50/70"] {
 body[data-theme="dark-neumorphism"] [class~="bg-violet-50"],
 body[data-theme="dark-neumorphism"] [class~="bg-violet-100"] {
   background-color: rgba(167, 139, 250, 0.16) !important;
+}
+
+body[data-theme="dark-neumorphism"] .timeline-date-label .bg-amber-100 {
+  background-color: rgba(250, 204, 107, 0.16) !important;
 }
 
 body[data-theme="dark-neumorphism"] [class~="bg-emerald-50"],
@@ -601,7 +622,8 @@ body[data-theme="dark-neumorphism"] .day-preview-tag-libido {
 }
 
 body[data-theme="dark-neumorphism"] .day-preview-tag-sex,
-body[data-theme="dark-neumorphism"] .day-preview-tag-pill {
+body[data-theme="dark-neumorphism"] .day-preview-tag-pill,
+body[data-theme="dark-neumorphism"] .day-preview-tag-pregnancy {
   background: rgba(196, 181, 253, 0.14) !important;
   border-color: rgba(196, 181, 253, 0.32) !important;
   color: #d8ccff !important;
@@ -862,6 +884,7 @@ body[data-theme="dark-neumorphism"] .text-blue-400 {
   color: #9ac8ff !important;
 }
 
+body[data-theme="dark-neumorphism"] .timeline-date-label .text-amber-700,
 body[data-theme="dark-neumorphism"] .text-amber-600,
 body[data-theme="dark-neumorphism"] .text-amber-500 {
   color: #facc6b !important;

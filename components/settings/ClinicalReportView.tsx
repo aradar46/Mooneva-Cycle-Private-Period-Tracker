@@ -8,7 +8,7 @@ import { addDays, diffInDays, getTodayStr, parseLocalDate, toLocalISOString } fr
 import { hasDailyLogContent } from '../../utils/dailyLogContent';
 import { formatNumber, useDisplayFormat } from '../../services/displayFormat';
 import { Cycle, DailyLog, MOOD_OPTIONS } from '../../types';
-import { averageCycleLength, averagePeriodLength, periodBleedingDays } from '../../services/logic/cycle';
+import { averageCycleLength, averagePeriodLength, cycleLengthBeforePregnancy, periodBleedingDays } from '../../services/logic/cycle';
 import { symptomLabel } from '../../services/logic/logNames';
 
 // Rasterising the report is the expensive step (html2canvas over the whole DOM), so the
@@ -69,6 +69,8 @@ interface ClinicalReportViewProps {
 
 interface CycleDetail {
     cycle: Cycle;
+    /** The length printed for the cycle, the same as history shows (see `cycleLengthBeforePregnancy`). */
+    length: number | undefined;
     days: (DailyLog & { cycleDay: number })[];
 }
 
@@ -254,10 +256,11 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
 
             return {
                 cycle,
+                length: cycleLengthBeforePregnancy(cycle, model.pregnancySpans),
                 days: cycleDays
             };
         });
-    }, [model.cycles, logs, periods, fromDate, toDate]);
+    }, [model.cycles, model.pregnancySpans, logs, periods, fromDate, toDate]);
 
     /** Averaged over the cycles this report actually lists, not over all time. Picking
      *  January to March used to print averages covering several years. The ongoing cycle is
@@ -289,9 +292,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
     // Formatting Helpers
     const formatSymptoms = (symptoms: string[] = []) => {
         if (!symptoms.length) return '-';
-        const display = symptoms.slice(0, 3).map(s => symptomLabel(s, t));
-        if (symptoms.length > 3) display.push('...');
-        return display.join(', ');
+        return symptoms.map(s => symptomLabel(s, t)).join(fmt.listSeparator);
     };
 
     /** What this cycle is, never whether it is good. The app used to print "regular" or
@@ -341,6 +342,8 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-white/5 pt-2 pb-2">
+                    {/* `w-auto`: Android's WebView gives date inputs `width: 10em` and keeps 28px of it
+                        for its own margins, which cut the year off at this font size. */}
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-200">{t('settings.report_range')}</span>
                     <input
                         type="date"
@@ -348,7 +351,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                         max={toDate}
                         aria-label={t('settings.report_range_from')}
                         onChange={(e) => handleFromChange(e.target.value)}
-                        className="bg-slate-800 border border-slate-600 rounded px-2 py-1 text-[11px] text-white outline-none focus:border-blue-400"
+                        className="w-auto bg-slate-800 border border-slate-600 rounded px-2 py-1 text-[11px] text-white outline-none focus:border-blue-400"
                     />
                     <span className="text-[10px] text-slate-500">–</span>
                     <input
@@ -357,7 +360,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                         min={fromDate}
                         aria-label={t('settings.report_range_to')}
                         onChange={(e) => handleToChange(e.target.value)}
-                        className="bg-slate-800 border border-slate-600 rounded px-2 py-1 text-[11px] text-white outline-none focus:border-blue-400"
+                        className="w-auto bg-slate-800 border border-slate-600 rounded px-2 py-1 text-[11px] text-white outline-none focus:border-blue-400"
                     />
                     <span className="text-[9px] text-slate-500">{t('settings.report_range_max')}</span>
                 </div>
@@ -461,7 +464,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                             </tr>
                         </thead>
                         <tbody className="text-slate-700">
-                            {cycleDetails.map(({ cycle }, i) => (
+                            {cycleDetails.map(({ cycle, length }, i) => (
                                 <tr key={i} className="border-t border-slate-100">
                                     <td className="py-2 px-2 font-mono text-[10px]">{formatFullDate(cycle.startDate)}</td>
                                     <td className="py-2 px-2 text-[10px]">
@@ -469,8 +472,8 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                                     </td>
                                     <td className="py-2 px-2 font-bold">
                                         {cycle.isOngoing
-                                            ? <span className="text-slate-400 font-normal">{t('settings.cycle_day_n', { count: cycle.length ?? 0 })}</span>
-                                            : <>{cycle.length ? formatNumber(cycle.length) : '-'} <span className="text-[8px] font-normal text-slate-400">{t('common.days_short')}</span></>}
+                                            ? <span className="text-slate-400 font-normal">{t('settings.cycle_day_n', { count: length ?? 0 })}</span>
+                                            : <>{length ? formatNumber(length) : '-'} <span className="text-[8px] font-normal text-slate-400">{t('common.days_short')}</span></>}
                                     </td>
                                     <td className="py-2 px-2 font-bold">{cycle.periodLength ? formatNumber(cycle.periodLength) : '-'} <span className="text-[8px] font-normal text-slate-400">{t('common.days_short')}</span></td>
                                 </tr>
@@ -481,7 +484,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
 
                 {/* 2. Individual Cycle Details */}
                 <div className="space-y-10">
-                    {cycleDetails.map(({ cycle, days }, i) => (
+                    {cycleDetails.map(({ cycle, length, days }, i) => (
                         <div key={i} className="report-cycle">
                             {/* Cycle Header */}
                             <div className="report-cycle-head bg-slate-50 p-3 rounded-t-lg border border-slate-200 border-b-0 flex justify-between items-baseline mb-0">
@@ -495,24 +498,35 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                                 </div>
                                 <div className={`text-[10px] text-slate-600 ${isRtl ? 'text-left' : 'text-right'}`}>
                                     {cycle.isOngoing
-                                        ? <span className="font-semibold">{t('settings.cycle_day_n', { count: cycle.length ?? 0 })}</span>
-                                        : <><span className="font-semibold">{cycle.length ? formatNumber(cycle.length) : '-'} {t('common.days_short')}</span> {cycle.isPregnancy ? t('settings.pregnancy', 'Pregnancy') : cycle.isOutlier ? t('settings.tracking_gap', 'Tracking gap (not logged)') : t('dashboard.cycle_active')}</>}
-                                    , <span className="font-semibold">{cycle.periodLength ? formatNumber(cycle.periodLength) : '-'} {t('common.days_short')}</span> {t('settings.flow')}
+                                        ? <span className="font-semibold">{t('settings.cycle_day_n', { count: length ?? 0 })}</span>
+                                        : <><span className="font-semibold">{length ? formatNumber(length) : '-'} {t('common.days_short')}</span> {cycle.isPregnancy ? t('settings.pregnancy', 'Pregnancy') : cycle.isOutlier ? t('settings.tracking_gap', 'Tracking gap (not logged)') : t('dashboard.cycle_active')}</>}
+                                    {fmt.listSeparator}<span className="font-semibold">{cycle.periodLength ? formatNumber(cycle.periodLength) : '-'} {t('common.days_short')}</span> {t('settings.flow')}
                                 </div>
                             </div>
 
                             {/* Cycle Data Table */}
                             <table className={`w-full border-collapse border border-slate-200 text-[10px] table-fixed ${isRtl ? 'text-right' : 'text-left'}`}>
+                                {/* Widths live on <col>, not the header cells: html2pdf pushes a header that lands on a
+                                    page break down with a spacer <div>, which becomes the table's first row, and a
+                                    fixed-layout table takes widths from <col> before that row. */}
+                                <colgroup>
+                                    <col className="w-[5%]" />
+                                    <col className="w-[14%]" />
+                                    <col className="w-[8%]" />
+                                    {(showSex || showLibido || includeSecretion) && <col className="w-[20%]" />}
+                                    {includeSymptoms && <col className="w-[28%]" />}
+                                    {(includeNotes || includeMeds) && <col className="w-[25%]" />}
+                                </colgroup>
                                 <thead>
                                     <tr className="bg-slate-100 text-slate-600 uppercase tracking-wider font-bold text-[8px]">
-                                        <th className={`py-2 px-2 w-[5%] ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>#</th>
-                                        <th className={`py-2 px-2 w-[14%] ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>{t('common.date')}</th>
-                                        <th className={`py-2 px-2 w-[8%] ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>{t('settings.flow')}</th>
+                                        <th className={`py-2 px-2 ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>#</th>
+                                        <th className={`py-2 px-2 ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>{t('common.date')}</th>
+                                        <th className={`py-2 px-2 ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>{t('settings.flow')}</th>
                                         {(showSex || showLibido || includeSecretion) && (
-                                            <th className={`py-2 px-2 w-[20%] ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>{(showSex || showLibido) ? t('settings.sex_libido_secretion') : t('settings.secretion')}</th>
+                                            <th className={`py-2 px-2 ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>{(showSex || showLibido) ? t('settings.sex_libido_secretion') : t('settings.secretion')}</th>
                                         )}
-                                        {includeSymptoms && <th className={`py-2 px-2 w-[28%] ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>{t('settings.symptoms_mood')}</th>}
-                                        {(includeNotes || includeMeds) && <th className="py-2 px-2 w-[25%]">{t('settings.notes')}</th>}
+                                        {includeSymptoms && <th className={`py-2 px-2 ${isRtl ? 'border-l' : 'border-r'} border-slate-200`}>{t('settings.symptoms_mood')}</th>}
+                                        {(includeNotes || includeMeds) && <th className="py-2 px-2">{t('settings.notes')}</th>}
                                     </tr>
                                 </thead>
                                 <tbody className="text-slate-700">
@@ -533,6 +547,8 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                                                         {(showSex && day.sexType) && <div className="font-bold text-slate-800">{t(`log.sex_${day.sexType}`)}</div>}
                                                         {(showLibido && day.sexDrive) && <div className="text-slate-600">{t('settings.libido')}: {t(`log.libido_${day.sexDrive}`)}</div>}
                                                         {(includeSecretion && day.discharge) && <div className="text-slate-500 opacity-80">{t(`log.discharge_${day.discharge}`)}</div>}
+                                                        {(includeSecretion && day.ovulationTest) && <div className="text-slate-500 opacity-80">{t('log.ovulation_test')}: {t(`log.ovulation_test_${day.ovulationTest}`)}</div>}
+                                                        {(includeSecretion && day.pregnancyTest) && <div className="text-slate-500 opacity-80">{t('log.pregnancy_test')}: {t(`log.pregnancy_test_${day.pregnancyTest}`)}</div>}
                                                     </div>
                                                 </td>
                                             )}
@@ -549,7 +565,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                                                                 </span>
                                                             );
                                                         })}
-                                                        <span className="text-slate-500 text-[9px] leading-tight">{formatSymptoms(day.symptoms)}</span>
+                                                        <span className="text-slate-500 text-[9px] leading-tight break-words">{formatSymptoms(day.symptoms)}</span>
                                                     </div>
                                                 </td>
                                             )}
@@ -569,7 +585,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                                                         )}
                                                         {showMeds && (
                                                             <span className="mt-1 block font-bold text-cyan-700">
-                                                                {t('log.meds_report_label', 'Meds')}: {day.meds!.join(', ')}
+                                                                {t('log.meds_report_label', 'Meds')}: {day.meds!.join(fmt.listSeparator)}
                                                             </span>
                                                         )}
                                                     </td>

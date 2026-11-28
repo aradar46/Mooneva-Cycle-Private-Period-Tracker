@@ -1,4 +1,4 @@
-// Lab home: header with History and Settings icons, period prompt, device timer (or idle card), Log button, blood gauge, per-period charts.
+// Lab home: header ("Mooneva Lab") with History and Settings icons, a one-line intro, period prompt, device timer (or idle card), Log button, blood gauge, blood-per-day chart, per-period charts, the feedback card (same as Settings, Lab text).
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMooneva } from '../../contexts/MoonevaContext';
@@ -7,11 +7,12 @@ import {
     currentPeriodWithGrace, eventsInPeriod, labSession, periodBlood, periodPromptFor, previousPeriodWithEntries,
 } from '../../services/logic/lab';
 import { getTodayStr } from '../../utils/dateUtils';
+import { FeedbackCard } from '../FeedbackCard';
 import { useDisplayFormat } from '../../services/displayFormat';
 import { BloodGauge } from './BloodGauge';
 import { DeviceSwitchDialog } from './DeviceSwitchDialog';
 import { IdleCard } from './IdleCard';
-import LabTrendsCards from './LabTrendsCards';
+import LabTrendsCards, { BloodPerDayCard } from './LabTrendsCards';
 import { PeriodPromptCard } from './PeriodPromptCard';
 import { localDateTime } from './labTime';
 import { TimerCard } from './TimerCard';
@@ -62,6 +63,8 @@ export const LabHome: React.FC<LabHomeProps> = ({ onLog, onHistory, onSettings }
         [lastPeriod, data.events, periods, fraction],
     );
     const showGauge = (current && current.eventCount > 0) || !!last;
+    // The per-day chart follows the gauge: this period when it has entries, else the last one.
+    const dayChartPeriod = current && current.eventCount > 0 ? currentPeriod : lastPeriod;
 
     return (
         <>
@@ -75,6 +78,7 @@ export const LabHome: React.FC<LabHomeProps> = ({ onLog, onHistory, onSettings }
                 )}
             />
             <div className="px-4 pt-2 space-y-4">
+                <p className="px-1 text-xs text-slate-400">{t('lab.home.intro')}</p>
                 {session.state === 'active' ? (
                     <TimerCard
                         timer={session}
@@ -103,7 +107,11 @@ export const LabHome: React.FC<LabHomeProps> = ({ onLog, onHistory, onSettings }
 
                 {showGauge && <BloodGauge current={current} last={last} />}
 
+                {dayChartPeriod && <BloodPerDayCard period={dayChartPeriod} periods={periods} />}
+
                 <LabTrendsCards periods={periods} />
+
+                <FeedbackCard desc={t('lab.home.feedback')} />
             </div>
             {switching && (
                 <DeviceSwitchDialog

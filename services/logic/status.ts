@@ -167,8 +167,10 @@ export const calculateCycleStatus = (
     const laterPhase: CycleDayPhase = ovDiff !== null && ovDiff < 0 ? 'follicular' : 'luteal';
     let phase = day.phase;
     // Ovulation is only named when the ovulation display is on (never on birth control).
-    if (phase === 'ovulation' && !vis.ovulation) phase = day.isPms && settings.showPMS ? 'pms' : laterPhase;
-    else if (phase === 'pms' && !settings.showPMS) phase = laterPhase;
+    if (phase === 'ovulation' && !vis.ovulation) phase = day.isPms && vis.pms ? 'pms' : laterPhase;
+    else if (phase === 'pms' && !vis.pms) phase = laterPhase;
+    // No follicular or luteal name on birth control (ovulation is already gone above).
+    if (!vis.phase && (phase === 'follicular' || phase === 'luteal')) phase = null;
 
     const phaseLabel = (): string => {
         switch (phase) {

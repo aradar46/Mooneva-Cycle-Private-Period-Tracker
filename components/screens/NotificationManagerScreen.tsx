@@ -285,6 +285,19 @@ export const NotificationManagerScreen: React.FC<NotificationManagerScreenProps>
                     </select>
                   </label>
 
+                  {contraceptionReminder.method === 'pill' && (
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[13px] text-slate-600 font-medium">{t('notifications.contraception_pill_repeat')}</span>
+                        <p className="text-[12px] text-slate-400">{t('notifications.contraception_pill_repeat_desc')}</p>
+                      </div>
+                      <Toggle small label={t('notifications.contraception_pill_repeat')}
+                        active={contraceptionReminder.repeatUntilTaken === true}
+                        onClick={() => updateContraceptionReminder({ ...contraceptionReminder, repeatUntilTaken: contraceptionReminder.repeatUntilTaken !== true })}
+                      />
+                    </div>
+                  )}
+
                   {(contraceptionReminder.method === 'patch' || contraceptionReminder.method === 'ring') && (
                     <>
                       <label className="flex items-center justify-between gap-3" htmlFor="contraception-anchor-date">
@@ -346,6 +359,18 @@ export const NotificationManagerScreen: React.FC<NotificationManagerScreenProps>
                           className="w-24 text-[13px] font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-[#7598a0]/30 outline-none"
                         />
                       </label>
+                      {contraceptionReminder.method === 'iud' && (
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-[13px] text-slate-600 font-medium">{t('notifications.contraception_string_check')}</span>
+                            <p className="text-[12px] text-slate-400">{t('notifications.contraception_string_check_desc')}</p>
+                          </div>
+                          <Toggle small label={t('notifications.contraception_string_check')}
+                            active={contraceptionReminder.stringCheck === true}
+                            onClick={() => updateContraceptionReminder({ ...contraceptionReminder, stringCheck: contraceptionReminder.stringCheck !== true })}
+                          />
+                        </div>
+                      )}
                     </>
                   )}
 

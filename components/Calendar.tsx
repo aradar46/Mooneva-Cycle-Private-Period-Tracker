@@ -7,6 +7,7 @@ import { CycleStatusData } from '../services/logic/status';
 import { getCycleVisibility } from '../services/logic/settingsInterlocks';
 import { DayCell } from './calendar/DayCell';
 import { SexMarkerIcon } from './calendar/SexMarkerIcon';
+import { TestStripIcon } from './calendar/TestStripIcon';
 import { CycleInsightModal } from './calendar/CycleInsightModal';
 import { CycleInsightMoon } from './calendar/CycleInsightMoon';
 import { useSwipe } from '../hooks/useSwipe';
@@ -729,6 +730,22 @@ const Calendar: React.FC<CalendarProps> = ({
                       <div className="w-[6px] h-[6px] rounded-full bg-rose-400" />
                     </div>
                     <span className="text-[11px] text-slate-600 font-bold">{t('calendar.legend.spotting')}</span>
+                  </div>
+
+                  {(cycleVis.fertile || cycleVis.ovulation) && (
+                    <div className="flex items-center gap-3">
+                      <div className="calendar-guide-neutral-marker w-9 h-9 shrink-0 rounded-full bg-white border border-slate-100 shadow-sm flex items-center justify-center overflow-hidden">
+                        <TestStripIcon kind="ovulation" className="w-[16px] h-[16px] text-teal-500" />
+                      </div>
+                      <span className="text-[11px] text-slate-600 font-bold">{t('calendar.legend.ovulation_test_positive')}</span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-3">
+                    <div className="calendar-guide-neutral-marker w-9 h-9 shrink-0 rounded-full bg-white border border-slate-100 shadow-sm flex items-center justify-center overflow-hidden">
+                      <TestStripIcon kind="pregnancy" className="w-[16px] h-[16px] text-violet-500" />
+                    </div>
+                    <span className="text-[11px] text-slate-600 font-bold">{t('calendar.legend.pregnancy_test_positive')}</span>
                   </div>
 
                   {/* CATEGORY 3: OTHER */}

@@ -174,8 +174,7 @@ export const parseDripCsv = (text: string): ExternalImportResult | null => {
 
         const desire = get('desire.value');
         if (desire !== '') log.sexDrive = DRIP_DESIRE[Number(desire)] ?? null;
-        if (DRIP_PROTECTED.some(isTrue)) log.sexType = 'protected';
-        else if (isTrue('sex.none') && (isTrue('sex.partner') || isTrue('sex.solo'))) log.sexType = 'unprotected';
+        if (isTrue('sex.partner') || isTrue('sex.solo')) log.sexType = DRIP_PROTECTED.some(isTrue) ? 'protected' : 'unprotected';
 
         const texture = get('mucus.texture'); // 0 nothing, 1 creamy, 2 eggWhite
         if (texture === '1') log.discharge = 'sticky_creamy';
