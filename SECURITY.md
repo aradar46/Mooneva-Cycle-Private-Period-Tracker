@@ -47,6 +47,7 @@ All primitives come from the WebCrypto API (`crypto.subtle`) provided by the pla
 | Input keying material | 256-bit random device secret, generated on first launch |
 | Salt | 128-bit random, generated on first launch |
 | Secret storage | Android Keystore / iOS Keychain via `capacitor-secure-storage-plugin` |
+| Encrypted data | one file per data set in the app's private folder (Android internal files, iOS Library), not in WebView storage, which the OS may clear when space runs low |
 
 The device secret is not derived from anything the user knows; it exists only in the platform keystore. Cycle records and daily logs are stored encrypted; nothing is transmitted anywhere.
 
@@ -62,7 +63,7 @@ Separate from the device secret above, and stored separately.
 | Storage | Android Keystore / iOS Keychain, key `mooneva_auto_backup_password` |
 | Fallback | **None.** If the keystore refuses to hold it, automatic backup will not enable at all |
 
-The device secret has a `localStorage` fallback because it is useless without the app's own storage. This password is not given one: it decrypts a file deliberately written into shared storage, so keeping a plaintext copy on the device would defeat the encryption it provides.
+The device secret has a fallback copy in the app's private folder because it is useless without the app's own storage. This password is not given one: it decrypts a file deliberately written into shared storage, so keeping a plaintext copy on the device would defeat the encryption it provides.
 
 ### Encrypted backups
 

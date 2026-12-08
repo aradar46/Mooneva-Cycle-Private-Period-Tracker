@@ -1,33 +1,43 @@
-O Mooneva Cycle é um rastreador de menstruação e calendário de ciclo menstrual privado e totalmente offline. Registre sua menstruação, preveja seu próximo ciclo, acompanhe sua janela fértil e ovulação, e anote sintomas e humor diariamente — tudo sem conta, e sem que um único byte saia do seu celular.
+O Mooneva é um app privado de acompanhamento menstrual e calendário do ciclo que funciona totalmente offline. Acompanhe sua menstruação, ovulação, período fértil e sintomas sem precisar criar conta. Seus dados ficam no celular, criptografados, e nunca são enviados para lugar nenhum.
 
-<b>Por que offline importa</b>
-A maioria dos aplicativos de rastreamento de menstruação envia os dados do seu ciclo para servidores de empresas, onde podem ser vendidos a anunciantes, expostos em um vazamento de dados ou exigidos por autoridades. O Mooneva não tem nenhum servidor. Seus dados são criptografados no seu dispositivo com PBKDF2 e AES-GCM, e o aplicativo nem sequer solicita permissão de internet — não há nada para transmitir, nada para entregar.
+Por que o Mooneva
+• Sem conta, sem nuvem, sem anúncios, sem rastreadores
+• O app não tem permissão de internet, então não consegue enviar seus dados para lugar nenhum
+• Seus dados são criptografados no seu dispositivo (PBKDF2 e AES-GCM)
+• Código aberto (GPL-3.0): qualquer pessoa pode verificar o que ele faz
 
-<b>Recursos</b>
-<ul>
-<li>Rastreamento de menstruação e ciclo menstrual com previsões adaptativas</li>
-<li>Estimativas de janela fértil e ovulação</li>
-<li>Avisos de janela de TPM</li>
-<li>Registro diário: humor, sintomas, intensidade do fluxo, corrimento, sexo e libido</li>
-<li>Lembretes de pílula e contracepção — pílula, adesivo, anel, injeção, DIU, implante</li>
-<li>Tendências, histórico de ciclos e mapas de calor de sintomas por dia do ciclo</li>
-<li>Relatório clínico em PDF para compartilhar com seu médico</li>
-<li>Modo contracepção — oculta a fertilidade, marca sangramentos de escape</li>
-<li>Modo gravidez — pausa previsões e alertas</li>
-<li>Modo discreto do app — disfarça o app como lista de tarefas, com ícone e nome incluídos</li>
-<li>Bloqueio por PIN com tempo limite configurável</li>
-<li>Backup e restauração criptografados</li>
-<li>Importe seu histórico do drip, Flo, Clue e SimpleInnovation</li>
-<li>Calendário persa (Jalaali) e suporte completo da direita para a esquerda</li>
-<li>Primeiro dia da semana configurável</li>
-<li>Tema escuro</li>
-</ul>
+Feito para o seu objetivo
+Diga ao Mooneva qual é o seu objetivo e ele mostra o que importa para você:
+• Acompanhar minha menstruação: saiba quando vem a próxima
+• Tentando engravidar: estimativas da período fértil e da ovulação
+• Contracepção hormonal: lembretes para pílula, adesivo, anel, injeção, DIU ou implante
+• Ciclos irregulares: para SOP, perimenopausa ou ciclos que mudam muito
+• Grávida: veja em que semana você está
 
-<b>Disponível em 14 idiomas</b>
-Inglês, alemão, espanhol, sueco, chinês, persa, árabe, turco, francês, ucraniano, italiano, húngaro, russo e português.
+Acompanhamento da menstruação e do ciclo
+• Calendário menstrual com previsões que se adaptam aos seus próprios ciclos
+• Janela fértil, ovulação e dias de TPM num relance
+• Lembretes de menstruação, ovulação, TPM, registro diário e pílula
+• Histórico e tendências do ciclo, com padrões de sintomas por dia do ciclo
 
-<b>Privacidade</b>
-Sem contas. Sem nuvem. Sem análise, sem relatórios de falhas, sem SDKs de publicidade, sem serviços de terceiros de qualquer tipo. O Mooneva não pode ver seus dados, porque nunca os recebe.
+Registro diário
+• Fluxo, escape, humor e 20 sintomas, além dos seus próprios
+• Secreções, sexo, libido, horário da pílula, medicamentos e anotações
+• Um relatório em PDF para o seu médico, para qualquer período
 
-<b>Código aberto</b>
-Licenciado sob GPL-3.0-or-later. Código-fonte completo disponível no GitHub.
+Ferramentas de privacidade
+• Bloqueio por PIN: o app volta a ser bloqueado após o tempo que você escolher
+• Modo disfarce: o app parece uma lista de tarefas, com ícone e nome próprios
+• Modo infantil: oculta as opções para adultos em todo o app, inclusive no relatório
+
+Seus dados, seu controle
+• Backup em um arquivo, ou automático em uma pasta que você escolher, com ou sem senha
+• Mude para um celular novo passo a passo
+• Importe seu histórico de outros apps
+• Apague tudo a qualquer momento
+
+E mais
+• Mooneva Lab: marque o tempo de uso do coletor, disco, absorvente externo ou interno e estime a perda de sangue
+• Vários idiomas, incluindo persa e árabe
+
+As previsões são estimativas baseadas nos seus ciclos anteriores. O Mooneva não é um método contraceptivo e não substitui orientação médica.

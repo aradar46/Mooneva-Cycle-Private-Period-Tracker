@@ -141,6 +141,13 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
                   // pregnancy, so it is not this cycle's and is not drawn.
                   const showFertile = !isInvalid && !isPregnancy && fertileWidth > 0 && fertileOn;
                   const dates = formatPeriodRange(cycle.startDate, spanLen);
+                  const rowHint = isPregnancy
+                    ? t('timeline.pregnancy_hint')
+                    : isGap
+                      ? t('settings.tracking_gap')
+                      : isShort
+                        ? t('timeline.short_cycle_hint')
+                        : undefined;
 
                   return (
                     <button key={`${cycle.startDate}-${idx}`} {...rowProps(cycle.startDate)}>
@@ -156,14 +163,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
                         {rowLength != null && (
                           <span
                             className={`timeline-cycle-length text-xs font-extrabold tabular-nums ${isInvalid ? 'text-slate-500' : 'text-slate-800'}`}
-                            title={isPregnancy
-                              ? t('timeline.pregnancy_hint')
-                              : isGap
-                                ? t('timeline.gap_hint')
-                                : isShort
-                                  ? t('timeline.short_cycle_hint')
-                                  : undefined
-                            }
+                            title={rowHint}
                           >
                             {isInvalid && !isPregnancy && <span className="mr-0.5" aria-hidden="true">⚠</span>}
                             {formatNumber(rowLength)}
@@ -199,6 +199,10 @@ const TimelineView: React.FC<TimelineViewProps> = ({ cycles, showFertile: fertil
                           </div>
                         )}
                       </div>
+                      {/* The hover title is invisible on a phone, so a flagged row says it in text too. */}
+                      {isInvalid && !isPregnancy && rowHint && (
+                        <span className="mt-1 block text-[10px] leading-snug text-slate-500">{rowHint}</span>
+                      )}
                     </button>
                   );
                 })}

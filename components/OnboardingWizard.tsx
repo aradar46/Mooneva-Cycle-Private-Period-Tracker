@@ -1,43 +1,44 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppSettings, DailyLog, FirstDayOfWeek, INITIAL_SYMPTOMS } from '../types';
-import { toLocalISOString } from '../utils/dateUtils';
-import { formatNumber, useDisplayFormat } from '../services/displayFormat';
+import { AppSettings, DailyLog, FirstDayOfWeek, UserGoal } from '../types';
 import { requestNotificationPermission } from '../services/notifications';
 import { FIRST_DAY_OPTIONS, resolveFirstDayOfWeek } from '../utils/weekStart';
-import CycleSetupStep, { CycleSetupValues } from './onboarding/CycleSetupStep';
 import { settingBounds } from '../services/logic/cycle';
-import { applySettingsInterlocks } from '../services/logic/settingsInterlocks';
+import { onboardingSettings } from '../services/logic/settingsInterlocks';
+import { DEFAULT_SETTINGS } from '../services/logic/storage';
+import { DatePicker } from './DatePicker';
+import { Toggle } from './settings/SettingsUI';
+import { GoalCard } from './settings/GoalCard';
+
+/** Where the app opens once onboarding ends: Data Management for "I have a backup" / "Coming from another app". */
+/** Where setup hands over: Data Management opened on Restore ("I have a backup") or Import ("Coming from another app"). */
+export type OnboardingNext = 'restore' | 'import';
 
 interface OnboardingWizardProps {
-  onComplete: (settings: AppSettings, initialLog?: { date: string, log: DailyLog }) => void;
+  onComplete: (settings: AppSettings, initialLog?: { date: string, log: DailyLog }, next?: OnboardingNext) => void;
 }
+
+// Screens: 0 language · 1 trust · 2 goal · 3 last period · 4 reminder · 5 disguise tutorial · 6 how to get started.
+const ALL_STEPS = [0, 1, 2, 3, 4, 5, 6];
+// Coming from another app: the import brings the periods, so the last-period screen is skipped.
+const IMPORT_STEPS = [0, 1, 2, 4, 5, 6];
 
 const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
   const { t, i18n } = useTranslation();
-  const fmt = useDisplayFormat();
   const [step, setStep] = useState(0);
+  const [fromOtherApp, setFromOtherApp] = useState(false);
+  const steps = fromOtherApp ? IMPORT_STEPS : ALL_STEPS;
 
   // --- Form State ---
   const [lastPeriodDate, setLastPeriodDate] = useState<string | null>(null);
   const [dontRemember, setDontRemember] = useState(false);
   const [firstDayOfWeek, setFirstDayOfWeek] = useState<FirstDayOfWeek | undefined>(undefined);
 
-  // Goals
-  const [goal, setGoal] = useState<'track' | 'fertility' | 'pregnancy' | 'birthControl'>('fertility');
-
-  // Cycle management, mirrored from Settings. Seeded by the goal preset on step 3.
-  const [cycleSetup, setCycleSetup] = useState<CycleSetupValues>({
-    adaptivePrediction: false,
-    cycleLength: 28,
-    periodLength: 5,
-    lutealPhaseLength: 14,
-    showFertileWindow: true,
-    showPMS: true,
-    pmsLength: 3,
-    isOnBirthControl: false,
-    predictionsPaused: false
-  });
+  const [goal, setGoal] = useState<UserGoal>('track');
+  const [cycleLength, setCycleLength] = useState(DEFAULT_SETTINGS.cycleLength);
+  const [periodLength, setPeriodLength] = useState(DEFAULT_SETTINGS.periodLength);
+  const [reminderOn, setReminderOn] = useState(false);
+  const [reminderDenied, setReminderDenied] = useState(false);
 
   // Spycraft / Discrete
   const [discreteUnlocked, setDiscreteUnlocked] = useState(false);
@@ -47,79 +48,50 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
 
 
   // --- Helpers ---
-  const handleFinish = async () => {
-    // Request notification permission before finishing
-    await requestNotificationPermission();
-
-    const newSettings: AppSettings = {
-      userName: 'User',
-      discreteMode: false,
-      onboardingCompleted: true,
-      isOnBirthControl: cycleSetup.isOnBirthControl,
-      symptoms: INITIAL_SYMPTOMS,
-      predictionsPaused: cycleSetup.predictionsPaused,
-      adaptivePrediction: cycleSetup.adaptivePrediction,
-      pin: undefined,
-      cycleLength: cycleSetup.cycleLength,
-      periodLength: cycleSetup.periodLength,
-      lutealPhaseLength: cycleSetup.lutealPhaseLength,
-      pmsLength: cycleSetup.pmsLength,
-      showPMS: cycleSetup.showPMS,
-      showFertileWindow: cycleSetup.showFertileWindow,
-      firstDayOfWeek
+  const handleFinish = (next?: OnboardingNext) => {
+    const base: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      firstDayOfWeek,
+      ...(reminderOn ? { reminderPeriodStart: true } : {}),
     };
+    const newSettings = onboardingSettings(base, goal, { cycleLength, periodLength });
 
     let initialLog;
-    if (!dontRemember && lastPeriodDate) {
+    if (!fromOtherApp && !dontRemember && lastPeriodDate) {
       initialLog = {
         date: lastPeriodDate,
         log: {
           date: lastPeriodDate,
           flow: 'medium',
           symptoms: [],
-          notes: 'First entry from onboarding'
+          notes: '',
+          // Pregnant: the pregnancy starts on the first day of the last period, as doctors count weeks.
+          ...(goal === 'pregnancy' ? { pregnancyStart: true } : {}),
         } as DailyLog
       };
     }
 
-    onComplete(newSettings, initialLog);
+    onComplete(newSettings, initialLog, next);
   };
 
-  // Picking a focus seeds the cycle management step. The user can still adjust
-  // every value there before finishing.
-  const selectGoal = (id: 'track' | 'fertility' | 'pregnancy' | 'birthControl') => {
-    setGoal(id);
-    setCycleSetup(s => applySettingsInterlocks(s, {
-      predictionsPaused: id === 'pregnancy',
-      isOnBirthControl: id === 'birthControl',
-      showFertileWindow: id === 'fertility',
-      // Birth control and paused predictions both rule out adaptive prediction
-      ...(id === 'birthControl' ? { adaptivePrediction: false, cycleLength: 28 } : {}),
-      ...(id === 'pregnancy' ? { adaptivePrediction: false, showPMS: false } : {})
-    }));
+  // Notification permission is asked only here, when the person turns the reminder on.
+  const toggleReminder = async () => {
+    if (reminderOn) { setReminderOn(false); return; }
+    const granted = await requestNotificationPermission();
+    setReminderOn(granted);
+    setReminderDenied(!granted);
   };
 
   // --- Navigation Helpers ---
   const nextStep = () => {
-    if (step === 4 && (goal === 'pregnancy' || goal === 'birthControl')) {
-      setStep(6); // skip spycraft, go to get started
-    } else if (step === 5) {
-      setStep(6); // spycraft → get started
-    } else if (step === 6) {
-      handleFinish();
-    } else {
-      setStep(s => s + 1);
-    }
+    const i = steps.indexOf(step);
+    if (i === steps.length - 1) handleFinish(fromOtherApp ? 'import' : undefined);
+    else setStep(steps[i + 1]);
   };
 
   const prevStep = () => {
-    if (step === 6 && (goal === 'pregnancy' || goal === 'birthControl')) {
-      setStep(4);
-    } else if (step === 6) {
-      setStep(5);
-    } else {
-      setStep(s => Math.max(0, s - 1));
-    }
+    const i = steps.indexOf(step);
+    setStep(steps[Math.max(0, i - 1)]);
   };
 
   // --- Interaction Handlers ---
@@ -150,17 +122,6 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
     setProgress(0);
     if (pressTimer.current) clearInterval(pressTimer.current);
   }, [discreteUnlocked]);
-
-  const dateStripRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (step === 2 && dateStripRef.current) {
-      setTimeout(() => {
-        if (dateStripRef.current) {
-          dateStripRef.current.scrollLeft = dateStripRef.current.scrollWidth;
-        }
-      }, 50);
-    }
-  }, [step]);
 
   // --- Render Steps ---
   const renderLanguage = () => {
@@ -288,31 +249,32 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
       </div>
       <div className="flex-shrink-0 space-y-3 w-full max-w-sm mx-auto pt-4 pb-2">
         <button
-          onClick={nextStep}
+          onClick={() => { setFromOtherApp(false); setStep(2); }}
           className="w-full py-4 rounded-2xl font-black uppercase tracking-[0.2em] text-xs text-white bg-[#7598a0] transition-all active:scale-[0.98]"
           style={{ boxShadow: '6px 6px 12px rgba(163, 177, 198, 0.4), -6px -6px 12px rgba(255, 255, 255, 0.8)' }}
         >
           {t('onboarding.trust.start')}
         </button>
+        {/* A restore brings back every setting, so the rest of onboarding would be thrown away. */}
         <button
-          className="w-full text-[10px] font-bold uppercase tracking-widest text-[#7598a0] hover:text-[#5a767d] transition-colors"
-          onClick={() => alert(t('onboarding.trust.backup_alert'))}
+          className="w-full py-3 rounded-2xl text-xs font-bold text-[#7598a0] bg-[#F0F2F5]"
+          style={{ boxShadow: '4px 4px 8px rgba(163, 177, 198, 0.3), -4px -4px 8px rgba(255, 255, 255, 0.8)' }}
+          onClick={() => handleFinish('restore')}
         >
-          {t('onboarding.trust.backup_hint')}
+          {t('onboarding.trust.have_backup')}
+        </button>
+        <button
+          className="w-full py-3 rounded-2xl text-xs font-bold text-[#7598a0] bg-[#F0F2F5]"
+          style={{ boxShadow: '4px 4px 8px rgba(163, 177, 198, 0.3), -4px -4px 8px rgba(255, 255, 255, 0.8)' }}
+          onClick={() => { setFromOtherApp(true); setStep(2); }}
+        >
+          {t('onboarding.trust.from_other_app')}
         </button>
       </div>
     </div>
   );
 
   const renderCalibration = () => {
-    const dates = [];
-    const today = new Date();
-    for (let i = 60; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      dates.push(d);
-    }
-
     return (
       <div className="flex flex-col h-full min-h-0 py-2 px-2">
         <h2 className="flex-shrink-0 text-2xl font-black text-slate-800 tracking-tight text-center mb-4">{t('onboarding.calibration.title')}</h2>
@@ -320,27 +282,12 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
           <div className="space-y-4">
             <label className="text-xs font-bold uppercase tracking-widest text-slate-500 ml-2">{t('onboarding.calibration.last_period_label')}</label>
             {!dontRemember ? (
-              <div
-                ref={dateStripRef}
-                className="bg-[#F0F2F5] p-3 rounded-2xl overflow-x-auto no-scrollbar flex gap-3 scroll-smooth"
-                style={{ boxShadow: 'inset 3px 3px 6px rgba(163, 177, 198, 0.3), inset -3px -3px 6px rgba(255, 255, 255, 0.7)' }}
-              >
-                {dates.map((date) => {
-                  const dateStr = toLocalISOString(date);
-                  const isSelected = lastPeriodDate === dateStr;
-                  const parts = fmt.calendarParts(date);
-                  return (
-                    <button
-                      key={dateStr}
-                      onClick={() => setLastPeriodDate(dateStr)}
-                      className={`flex flex-col items-center justify-center min-w-[60px] h-[70px] rounded-xl transition-all flex-shrink-0 ${isSelected ? 'bg-[#7598a0] text-white shadow-md' : 'text-slate-500 hover:bg-white/50'}`}
-                    >
-                      <span className="text-[10px] font-bold uppercase">{fmt.monthName(parts.year, parts.month)}</span>
-                      <span className="text-xl font-black">{formatNumber(parts.day)}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <DatePicker
+                value={lastPeriodDate}
+                onChange={setLastPeriodDate}
+                firstDayOfWeek={firstDayOfWeek}
+                label={t('onboarding.calibration.last_period_label')}
+              />
             ) : (
               <div className="p-6 bg-[#F0F2F5] rounded-2xl border border-dashed border-slate-300 text-center">
                 <span className="text-xs font-medium text-slate-400">{t('onboarding.calibration.starting_fresh')}</span>
@@ -352,6 +299,9 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
               </div>
               <span className="text-xs font-bold text-slate-500 select-none">{t('onboarding.calibration.dont_remember')}</span>
             </div>
+            {goal === 'pregnancy' && dontRemember && (
+              <p className="text-xs text-amber-600 px-2">{t('onboarding.calibration.pregnancy_needs_date')}</p>
+            )}
           </div>
           <div className="space-y-4">
             <div className="flex justify-between items-end px-2">
@@ -363,13 +313,13 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
               style={{ boxShadow: '8px 8px 16px rgba(163, 177, 198, 0.2), -8px -8px 16px rgba(255, 255, 255, 0.6)' }}
             >
               <button
-                onClick={() => setCycleSetup(s => ({ ...s, cycleLength: Math.max(21, s.cycleLength - 1) }))}
+                onClick={() => setCycleLength(n => Math.max(settingBounds({ cycleLength, lutealPhaseLength: DEFAULT_SETTINGS.lutealPhaseLength }).cycle.min, n - 1))}
                 className="w-12 h-12 rounded-xl flex items-center justify-center text-slate-500 text-xl font-bold bg-[#F0F2F5] active:scale-95 transition-all"
                 style={{ boxShadow: '5px 5px 10px rgba(163, 177, 198, 0.3), -5px -5px 10px rgba(255, 255, 255, 0.8)' }}
               >-</button>
-              <span className="text-2xl font-black text-slate-700">{cycleSetup.cycleLength} <span className="text-sm font-bold text-slate-400">{t('common.days')}</span></span>
+              <span className="text-2xl font-black text-slate-700">{cycleLength} <span className="text-sm font-bold text-slate-400">{t('common.days')}</span></span>
               <button
-                onClick={() => setCycleSetup(s => ({ ...s, cycleLength: Math.min(45, s.cycleLength + 1) }))}
+                onClick={() => setCycleLength(n => Math.min(settingBounds({ cycleLength, lutealPhaseLength: DEFAULT_SETTINGS.lutealPhaseLength }).cycle.max, n + 1))}
                 className="w-12 h-12 rounded-xl flex items-center justify-center text-slate-500 text-xl font-bold bg-[#F0F2F5] active:scale-95 transition-all"
                 style={{ boxShadow: '5px 5px 10px rgba(163, 177, 198, 0.3), -5px -5px 10px rgba(255, 255, 255, 0.8)' }}
               >+</button>
@@ -385,13 +335,13 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
               style={{ boxShadow: '8px 8px 16px rgba(163, 177, 198, 0.2), -8px -8px 16px rgba(255, 255, 255, 0.6)' }}
             >
               <button
-                onClick={() => setCycleSetup(s => ({ ...s, periodLength: Math.max(2, s.periodLength - 1) }))}
+                onClick={() => setPeriodLength(n => Math.max(settingBounds({ cycleLength, lutealPhaseLength: DEFAULT_SETTINGS.lutealPhaseLength }).period.min, n - 1))}
                 className="w-12 h-12 rounded-xl flex items-center justify-center text-slate-500 text-xl font-bold bg-[#F0F2F5] active:scale-95 transition-all"
                 style={{ boxShadow: '5px 5px 10px rgba(163, 177, 198, 0.3), -5px -5px 10px rgba(255, 255, 255, 0.8)' }}
               >-</button>
-              <span className="text-2xl font-black text-slate-700">{cycleSetup.periodLength} <span className="text-sm font-bold text-slate-400">{t('common.days')}</span></span>
+              <span className="text-2xl font-black text-slate-700">{periodLength} <span className="text-sm font-bold text-slate-400">{t('common.days')}</span></span>
               <button
-                onClick={() => setCycleSetup(s => ({ ...s, periodLength: Math.min(settingBounds(s).period.max, s.periodLength + 1) }))}
+                onClick={() => setPeriodLength(n => Math.min(settingBounds({ cycleLength, lutealPhaseLength: DEFAULT_SETTINGS.lutealPhaseLength }).period.max, n + 1))}
                 className="w-12 h-12 rounded-xl flex items-center justify-center text-slate-500 text-xl font-bold bg-[#F0F2F5] active:scale-95 transition-all"
                 style={{ boxShadow: '5px 5px 10px rgba(163, 177, 198, 0.3), -5px -5px 10px rgba(255, 255, 255, 0.8)' }}
               >+</button>
@@ -418,39 +368,14 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
     );
   };
 
+  // The same goal card as Cycle Management.
   const renderGoal = () => {
-    const goals = [
-      { id: 'track', label: t('onboarding.goal.track_label'), sub: t('onboarding.goal.track_sub'), icon: '🌱' },
-      { id: 'fertility', label: t('onboarding.goal.fertility_label'), sub: t('onboarding.goal.fertility_sub'), icon: '🥚' },
-      { id: 'pregnancy', label: t('onboarding.goal.pregnancy_label'), sub: t('onboarding.goal.pregnancy_sub'), icon: '🤰' },
-      { id: 'birthControl', label: t('onboarding.goal.birth_control_label'), sub: t('onboarding.goal.birth_control_sub'), icon: '💊' },
-    ] as const;
-
     return (
       <div className="flex flex-col h-full min-h-0 py-2 px-2">
-        <h2 className="flex-shrink-0 text-2xl font-black text-slate-800 tracking-tight text-center mb-4">{t('onboarding.goal.title')}</h2>
-        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3 pb-2">
-          {goals.map((g) => {
-            const active = goal === g.id;
-            return (
-              <button
-                key={g.id}
-                onClick={() => selectGoal(g.id)}
-                className={`w-full p-4 rounded-2xl text-left rtl:text-right transition-all flex items-center gap-4 group relative overflow-hidden ${active ? 'text-[#7598a0]' : 'text-slate-600'}`}
-                style={active
-                  ? { boxShadow: 'inset 4px 4px 8px rgba(163, 177, 198, 0.4), inset -4px -4px 8px rgba(255, 255, 255, 0.8)', backgroundColor: '#F0F2F5' }
-                  : { boxShadow: '6px 6px 12px rgba(163, 177, 198, 0.3), -6px -6px 12px rgba(255, 255, 255, 0.7)', backgroundColor: '#F0F2F5' }
-                }
-              >
-                <span className="text-2xl">{g.icon}</span>
-                <div>
-                  <div className="text-sm font-black uppercase tracking-wider">{g.label}</div>
-                  <div className="text-[10px] font-medium text-slate-400 mt-0.5">{g.sub}</div>
-                </div>
-                {active && <div className="absolute ltr:right-4 rtl:left-4 w-2 h-2 rounded-full bg-[#7598a0] shadow-[0_0_8px_#7598a0]" />}
-              </button>
-            );
-          })}
+        <h2 className="flex-shrink-0 text-2xl font-black text-slate-800 tracking-tight text-center mb-4">{t('settings.goal_title')}</h2>
+        {/* Padding so the scroll area does not clip the card's shadow. */}
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-3">
+          <GoalCard goal={goal} onPick={setGoal} hideTitle />
         </div>
         <div className="flex-shrink-0 pt-3 space-y-3">
           <button
@@ -467,26 +392,32 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
     );
   };
 
-  const renderCycleSetup = () => {
-    return (
-      <div className="flex flex-col h-full min-h-0 py-2 px-2">
-        <div className="flex-1 min-h-0">
-          <CycleSetupStep values={cycleSetup} onChange={setCycleSetup} />
+  const renderReminder = () => (
+    <div className="flex flex-col h-full min-h-0 py-2 px-2">
+      <h2 className="flex-shrink-0 text-2xl font-black text-slate-800 tracking-tight text-center mb-4">{t('onboarding.reminder.title')}</h2>
+      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-4 pb-2">
+        <p className="text-sm text-slate-500 leading-relaxed text-center max-w-xs mx-auto">{t('onboarding.reminder.body')}</p>
+        <div
+          className="flex items-center justify-between gap-3 bg-[#F0F2F5] p-4 rounded-2xl"
+          style={{ boxShadow: '6px 6px 12px rgba(163, 177, 198, 0.3), -6px -6px 12px rgba(255, 255, 255, 0.7)' }}
+        >
+          <span className="text-sm font-bold text-slate-700">{t('onboarding.reminder.switch')}</span>
+          <Toggle label={t('onboarding.reminder.switch')} active={reminderOn} onClick={toggleReminder} />
         </div>
-        <div className="flex-shrink-0 pt-3 space-y-3">
-          <button
-            onClick={nextStep}
-            className="w-full py-4 rounded-2xl font-black uppercase tracking-[0.2em] text-xs text-white bg-[#7598a0] transition-all active:scale-[0.98]"
-            style={{ boxShadow: '6px 6px 12px rgba(163, 177, 198, 0.4), -6px -6px 12px rgba(255, 255, 255, 0.8)' }}
-          >
-            {t('common.continue')}
-          </button>
-          <button onClick={prevStep} className="w-full text-[10px] font-bold uppercase tracking-widest text-slate-400">{t('common.back')}</button>
-          <p className="text-[9px] text-center text-slate-400">{t('onboarding.calibration.settings_hint')}</p>
-        </div>
+        {reminderDenied && <p className="text-xs text-amber-600 px-2">{t('onboarding.reminder.denied')}</p>}
       </div>
-    );
-  };
+      <div className="flex-shrink-0 pt-3 space-y-3">
+        <button
+          onClick={nextStep}
+          className="w-full py-4 rounded-2xl font-black uppercase tracking-[0.2em] text-xs text-white bg-[#7598a0] transition-all active:scale-[0.98]"
+          style={{ boxShadow: '6px 6px 12px rgba(163, 177, 198, 0.4), -6px -6px 12px rgba(255, 255, 255, 0.8)' }}
+        >
+          {t('common.continue')}
+        </button>
+        <button onClick={prevStep} className="w-full text-[10px] font-bold uppercase tracking-widest text-slate-400">{t('common.back')}</button>
+      </div>
+    </div>
+  );
 
   const renderSpycraft = () => {
     return (
@@ -655,7 +586,7 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
 
       <div className="flex-shrink-0 pt-3">
         <button
-          onClick={handleFinish}
+          onClick={nextStep}
           className="w-full py-4 rounded-2xl font-black uppercase tracking-[0.2em] text-xs text-white bg-[#7598a0] transition-all active:scale-[0.98]"
           style={{ boxShadow: '6px 6px 12px rgba(163, 177, 198, 0.4), -6px -6px 12px rgba(255, 255, 255, 0.8)' }}
         >
@@ -677,17 +608,17 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
       >
         {step > 0 && (
           <div className="absolute top-4 left-0 right-0 flex justify-center gap-2 z-20">
-            {[1, 2, 3, 4, 5, 6, 7].map(i => (
-              <div key={i} className={`w-2 h-2 rounded-full transition-all duration-500 ${step + 1 >= i ? 'bg-[#7598a0]' : 'bg-slate-300'}`} />
+            {steps.map((s, i) => (
+              <div key={s} className={`w-2 h-2 rounded-full transition-all duration-500 ${steps.indexOf(step) >= i ? 'bg-[#7598a0]' : 'bg-slate-300'}`} />
             ))}
           </div>
         )}
         <div className="flex-1 min-h-0 p-4 pt-10 relative flex flex-col">
           {step === 0 && renderLanguage()}
           {step === 1 && renderTrust()}
-          {step === 2 && renderCalibration()}
-          {step === 3 && renderGoal()}
-          {step === 4 && renderCycleSetup()}
+          {step === 2 && renderGoal()}
+          {step === 3 && renderCalibration()}
+          {step === 4 && renderReminder()}
           {step === 5 && renderSpycraft()}
           {step === 6 && renderGetStarted()}
         </div>

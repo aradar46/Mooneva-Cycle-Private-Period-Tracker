@@ -1,0 +1,43 @@
+Mooneva es un calendario menstrual privado que funciona totalmente sin conexión. Sigue tu periodo, la ovulación, la ventana fértil y los síntomas sin crear una cuenta. Tus datos se quedan en tu dispositivo, cifrados, y nunca se envían a ningún sitio.
+
+Por qué Mooneva
+• Sin cuenta, sin nube, sin anuncios, sin rastreadores
+• La app no establece conexiones de red, así que no puede enviar tus datos a ningún sitio
+• Tus datos se cifran en tu dispositivo (PBKDF2 y AES-GCM)
+• Código abierto (GPL-3.0), para que cualquiera pueda comprobar qué hace
+
+Pensada para tu objetivo
+Dile a Mooneva para qué la usas y te muestra lo que te importa:
+• Seguir mi periodo: saber cuándo te toca el siguiente
+• Busco quedarme embarazada: estimaciones de la ventana fértil y la ovulación
+• Anticonceptivos hormonales: recordatorios de la píldora, el parche, el anillo, la inyección, el DIU o el implante
+• Ciclos irregulares: para SOP, perimenopausia o ciclos que cambian mucho
+• Embarazada: consulta en qué semana estás
+
+Seguimiento del periodo y del ciclo
+• Calendario menstrual con predicciones que se adaptan a tus propios ciclos
+• Ventana fértil, ovulación y días de síndrome premenstrual de un vistazo
+• Recordatorios de periodo, ovulación, síndrome premenstrual, registro diario y píldora
+• Historial y tendencias, con patrones de síntomas por día del ciclo
+
+Registro diario
+• Flujo menstrual, manchado, estado de ánimo y 20 síntomas, más los tuyos
+• Flujo vaginal, sexo, libido, hora de la píldora, medicamentos y notas
+• Un informe en PDF para tu médico, del rango de fechas que elijas
+
+Herramientas de privacidad
+• Bloqueo por PIN que se reactiva tras el tiempo que elijas
+• Modo disfraz: la app parece una lista de tareas, con su propio icono
+• Modo infantil: oculta las opciones para adultos en toda la app, incluido el informe
+
+Tus datos, tu control
+• Copia de seguridad en un archivo, o automática en una carpeta que elijas, con o sin contraseña
+• Pasa a un móvil nuevo paso a paso
+• Importa tu historial desde otras apps
+• Borra todo cuando quieras
+
+Además
+• Mooneva Lab: mide cuánto tiempo usas la copa, el disco, la compresa o el tampón y estima la pérdida de sangre
+• Muchos idiomas, incluidos el persa y el árabe
+
+Las predicciones son estimaciones basadas en tus ciclos anteriores. Mooneva no es un método anticonceptivo y no sustituye el consejo médico.

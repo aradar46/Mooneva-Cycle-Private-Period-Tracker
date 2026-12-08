@@ -81,11 +81,3 @@
 .lab-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(91, 122, 130, 0.35); }
 body[data-theme='dark-neumorphism'] .lab-range { --track: #36424b; --fill: #8fb8b4; --thumb: #8fb8b4; --ring: #20262c; }
 body[data-theme='dark-neumorphism'] .lab-range[data-untouched='true'] { --fill: #4b5864; --thumb: #5d6a76; }
-
-/* Lab dialogs: a plain drop shadow (the raised-card shadow has a white highlight that glows on the dark
-   backdrop) and a height limit that follows the visible area; vh is the fallback for older WebViews. */
-.lab-dialog-box {
-    max-height: 84vh;
-    max-height: 84dvh;
-    box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35);
-}

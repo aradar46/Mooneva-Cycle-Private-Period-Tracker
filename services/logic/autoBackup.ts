@@ -68,11 +68,12 @@ export const shouldRunAutoBackup = (
 
 /**
  * Sortable UTC-stamped name. UTC (not local time) so the lexicographic order
- * retention relies on never breaks across a DST change.
+ * retention relies on never breaks across a DST change. `.enc` with a password,
+ * `.json` without, like a backup saved by hand.
  */
-export const autoBackupFileName = (now: number): string => {
+export const autoBackupFileName = (now: number, encrypted = true): string => {
     const stamp = new Date(now).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-    return `${AUTO_BACKUP_PREFIX}${stamp}.enc`;
+    return `${AUTO_BACKUP_PREFIX}${stamp}.${encrypted ? 'enc' : 'json'}`;
 };
 
 /** The auto-backups to delete so that only AUTO_BACKUP_KEEP newest remain. */

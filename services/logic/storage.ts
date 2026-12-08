@@ -5,6 +5,8 @@
 
 import { INITIAL_SYMPTOMS } from '../../types';
 import { repairLogNames } from './logNames';
+import { isSavedGoal } from './goal';
+import { parseExternalImport, type ExternalImportResult } from './importers';
 import type {
     AppSettings,
     BackupData,
@@ -19,6 +21,7 @@ import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { normalizeFirstDayOfWeek } from '../../utils/weekStart';
+import { readBlob, removeBlob, setBlobValidator, writeBlob } from './blobStore';
 
 // --- Constants ---
 const STORAGE_KEY_ENCRYPTED = 'mooneva_data_enc';
@@ -44,11 +47,14 @@ const BACKUP_SECURITY_SETTING_KEYS = ['pin', 'pinHash', 'pinSalt', 'lockTimeout'
  */
 const AUTO_BACKUP_SETTING_KEYS = [
     'autoBackupEnabled',
+    'autoBackupEncrypted',
     'autoBackupTarget',
     'autoBackupTargetLabel',
     'autoBackupLastRunAt',
     'autoBackupLastFingerprint',
     'autoBackupLastError',
+    // Not auto-backup, but the same kind of device bookkeeping: a date restored from another phone would lie.
+    'lastManualBackupAt',
 ] as const;
 
 /** Settings that belong to the device rather than to the data. */
@@ -144,7 +150,7 @@ const repairBuiltInNames = (logs: Record<string, DailyLog>): boolean => {
 };
 
 export const loadData = async (): Promise<Record<string, DailyLog>> => {
-    const encryptedBase64 = localStorage.getItem(STORAGE_KEY_ENCRYPTED);
+    const encryptedBase64 = await readBlob(STORAGE_KEY_ENCRYPTED);
 
     if (!encryptedBase64) {
         // Check for legacy unencrypted data
@@ -223,7 +229,7 @@ export const saveData = async (data: Record<string, DailyLog>) => {
 
         const base64 = bytesToBase64(combined);
         if (wiping) return;
-        localStorage.setItem(STORAGE_KEY_ENCRYPTED, base64);
+        await writeBlob(STORAGE_KEY_ENCRYPTED, base64);
     } catch (e) {
         Logger.error("Failed to save encrypted data:", e);
         throw e;
@@ -252,7 +258,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export const loadSettings = async (): Promise<AppSettings> => {
     const defaults = DEFAULT_SETTINGS;
 
-    const encryptedBase64 = localStorage.getItem(SETTINGS_KEY_ENCRYPTED);
+    const encryptedBase64 = await readBlob(SETTINGS_KEY_ENCRYPTED);
     let settings: string | null = null;
 
     if (encryptedBase64) {
@@ -282,6 +288,17 @@ export const loadSettings = async (): Promise<AppSettings> => {
             // Legacy migrations
             if (parsed.theme === 'discrete' || parsed.cloakedMode) {
                 parsed.discreteMode = true;
+            }
+
+            // The length kept aside for birth control is put back into cycleLength later: drop anything that isn't one.
+            if (Object.hasOwn(parsed, 'cycleLengthBeforeBirthControl') &&
+                !(Number.isInteger(parsed.cycleLengthBeforeBirthControl) && (parsed.cycleLengthBeforeBirthControl as number) > 0)) {
+                delete parsed.cycleLengthBeforeBirthControl;
+            }
+
+            // A goal that can't be saved (a newer version's, a hand-edited backup) is dropped: the app then works one out.
+            if (Object.hasOwn(parsed, 'goal') && !isSavedGoal(parsed.goal)) {
+                delete parsed.goal;
             }
 
             const normalizedFirstDayOfWeek = normalizeFirstDayOfWeek(parsed.firstDayOfWeek);
@@ -364,7 +381,7 @@ export const saveSettings = async (settings: AppSettings): Promise<void> => {
         combined.set(new Uint8Array(encrypted), iv.length);
 
         if (wiping) return;
-        localStorage.setItem(SETTINGS_KEY_ENCRYPTED, bytesToBase64(combined));
+        await writeBlob(SETTINGS_KEY_ENCRYPTED, bytesToBase64(combined));
     } catch (e) {
         Logger.error("Failed to save encrypted settings:", e);
         throw e;
@@ -390,17 +407,36 @@ export const decryptString = async (b64: string): Promise<string> => {
     return new TextDecoder().decode(decrypted);
 };
 
-export const wipeAllData = async () => {
+// How the blob store tells a complete leftover `.tmp` file from a half-written one (blobStore.ts).
+// Encrypted blobs: complete when they decrypt. Throws, rather than answering, when the device key
+// itself can't be read, so a good file is never thrown away because of a Keychain glitch.
+const decryptsWithDeviceKey = async (b64: string): Promise<boolean> => {
+    const masterKey = await getDeviceMasterKey();
+    try {
+        const combined = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        await crypto.subtle.decrypt({ name: "AES-GCM", iv: combined.slice(0, 12) }, masterKey, combined.slice(12));
+        return true;
+    } catch {
+        return false;
+    }
+};
+for (const key of [STORAGE_KEY_ENCRYPTED, STORAGE_KEY_PERIODS, SETTINGS_KEY_ENCRYPTED, LAB_STORAGE_KEY]) {
+    setBlobValidator(key, decryptsWithDeviceKey);
+}
+// Device secret fallbacks are hex strings: 32 random bytes, and 16 for the salt.
+setBlobValidator(DEVICE_SECRET_KEY, async v => /^[0-9a-f]{64}$/.test(v));
+setBlobValidator(`${DEVICE_SECRET_KEY}_salt`, async v => /^[0-9a-f]{32}$/.test(v));
+
+/** Deletes everything. Reloads the app at the end unless the caller wants to say something first (`reload: false`) and reloads itself. */
+export const wipeAllData = async (options: { reload?: boolean } = {}) => {
     wiping = true;
-    localStorage.removeItem(STORAGE_KEY_ENCRYPTED);
     localStorage.removeItem(STORAGE_KEY_LEGACY);
     localStorage.removeItem(SETTINGS_KEY);
-    localStorage.removeItem(SETTINGS_KEY_ENCRYPTED);
-    localStorage.removeItem(STORAGE_KEY_PERIODS);
-    localStorage.removeItem(LAB_STORAGE_KEY);
-    // Clear device secret keys for a full wipe
-    localStorage.removeItem(DEVICE_SECRET_KEY);
-    localStorage.removeItem(`${DEVICE_SECRET_KEY}_salt`);
+    // Files, leftover .tmp files and any old localStorage copies; device secret fallbacks included.
+    await Promise.all([STORAGE_KEY_ENCRYPTED, SETTINGS_KEY_ENCRYPTED, STORAGE_KEY_PERIODS, LAB_STORAGE_KEY,
+        DEVICE_SECRET_KEY, `${DEVICE_SECRET_KEY}_salt`].map(key => removeBlob(key).catch(e => {
+        Logger.error(`Wipe could not remove ${key}`, e);
+    })));
     try {
         await SecureStoragePlugin.remove({ key: DEVICE_SECRET_KEY });
         await SecureStoragePlugin.remove({ key: `${DEVICE_SECRET_KEY}_salt` });
@@ -424,12 +460,12 @@ export const wipeAllData = async () => {
     // to stop the key to the backup files outliving the data it protects.
     await clearAutoBackupPassword();
     cachedMasterKeyPromise = null;
-    window.location.reload();
+    if (options.reload !== false) window.location.reload();
 };
 
 // --- Period Storage ---
 export const loadPeriods = async (): Promise<PeriodRecord[]> => {
-    const encryptedBase64 = localStorage.getItem(STORAGE_KEY_PERIODS);
+    const encryptedBase64 = await readBlob(STORAGE_KEY_PERIODS);
     if (!encryptedBase64) return [];
 
     try {
@@ -473,7 +509,7 @@ export const savePeriods = async (periods: PeriodRecord[]) => {
 
         const base64 = bytesToBase64(combined);
         if (wiping) return;
-        localStorage.setItem(STORAGE_KEY_PERIODS, base64);
+        await writeBlob(STORAGE_KEY_PERIODS, base64);
     } catch (e) {
         Logger.error("Failed to save encrypted periods:", e);
         throw e;
@@ -527,7 +563,7 @@ export const clearAutoBackupPassword = async (): Promise<void> => {
 };
 
 /**
- * Reads one device-secret part: secure storage first, the localStorage fallback
+ * Reads one device-secret part: secure storage first, the app-storage fallback (blobStore)
  * second (the same place writeDeviceSecretPart falls back to when set() fails).
  * Throws on an ambiguous secure-storage error with no local fallback, rather than
  * letting the caller treat it as "absent" and mint (and overwrite) a new secret.
@@ -537,7 +573,7 @@ const readDeviceSecretPart = async (key: string): Promise<string | null> => {
         const result = await SecureStoragePlugin.get({ key });
         return result.value;
     } catch (e) {
-        const local = localStorage.getItem(key);
+        const local = await readBlob(key);
         if (local) return local;
         if (isKeyNotFoundError(e)) return null;
         Logger.warn(`Ambiguous secure-storage read failure for ${key}`, e);
@@ -549,8 +585,8 @@ const writeDeviceSecretPart = async (key: string, value: string): Promise<void> 
     try {
         await SecureStoragePlugin.set({ key, value });
     } catch (e) {
-        Logger.warn(`Secure storage unavailable, falling back to localStorage for ${key}`);
-        localStorage.setItem(key, value);
+        Logger.warn(`Secure storage unavailable, falling back to app storage for ${key}`);
+        await writeBlob(key, value);
     }
 };
 
@@ -653,6 +689,28 @@ export const mergeRestoredSettings = (
     return safeSettings;
 };
 
+/**
+ * Why a backup file could not be read. The message is English (logs, tests); the screen turns the code
+ * into a translated sentence.
+ */
+export type BackupErrorCode =
+    | 'not_backup'          // empty, text, or JSON that is not a Mooneva backup
+    | 'unsupported_version' // binary file with a version byte this app does not know (newer app?)
+    | 'password_needed'     // encrypted, and no password was given
+    | 'wrong_password'      // encrypted, and the password (or the file) is wrong
+    | 'too_large';
+
+export class BackupError extends Error {
+    readonly code: BackupErrorCode;
+    constructor(code: BackupErrorCode, message: string) {
+        super(message);
+        this.name = 'BackupError';
+        this.code = code;
+    }
+}
+
+const NOT_A_BACKUP_MESSAGE = 'Invalid file format. This is not a Mooneva backup.';
+
 export const generateEncryptedBackup = async (data: BackupData, password: string): Promise<Blob> => {
     const version = new Uint8Array([BACKUP_VERSION]);
     const textEncoder = new TextEncoder();
@@ -697,7 +755,7 @@ export const decryptBackup = async (file: File, password: string): Promise<Backu
 
     const version = view[0];
     if (version !== 1 && version !== 2) {
-        throw new Error(`Unsupported backup version (v${version}). Please update the app to import this backup.`);
+        throw new BackupError('unsupported_version', `Unsupported backup version (v${version}). Please update the app to import this backup.`);
     }
     const offset = 1;
 
@@ -736,7 +794,7 @@ export const decryptBackup = async (file: File, password: string): Promise<Backu
         const textDecoder = new TextDecoder();
         return JSON.parse(textDecoder.decode(decrypted));
     } catch (e) {
-        throw new Error("Incorrect password or damaged file. Please verify your password and try again.");
+        throw new BackupError('wrong_password', "Incorrect password or damaged file. Please verify your password and try again.");
     }
 };
 
@@ -763,6 +821,15 @@ const readBlobAsText = (blob: Blob): Promise<string> => {
     });
 };
 
+const readBlobAsArrayBuffer = (blob: Blob): Promise<ArrayBuffer> => {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(blob);
+    });
+};
+
 // Generous cap for years of daily logs as JSON/encrypted text; guards against
 // an oversized file hanging the device on decrypt/parse. Shared with the
 // other-app import path, which reads whole files the same way.
@@ -774,33 +841,83 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 const isValidBackupShape = (value: unknown): value is BackupData =>
     isPlainObject(value) && isPlainObject(value.data) && isPlainObject(value.settings);
 
+/** An encrypted backup is a version byte (1 or 2), a 16-byte salt, a 12-byte IV, then AES-GCM data (16-byte tag at least). */
+const ENCRYPTED_BACKUP_MIN_BYTES = 1 + 16 + 12 + 16;
+
+/**
+ * Reads a backup file and works out by itself whether it is encrypted. Encrypted files start with a version
+ * byte (1 or 2); plain ones are JSON text, which never starts with those bytes. Everything the app has ever
+ * written restores here: encrypted v1 and v2, and plain JSON with or without `periods`, `lab` or `timestamp`.
+ * Encrypted without a password throws 'password_needed'; the caller asks for one and calls again.
+ */
 export const restoreBackup = async (file: File, password?: string): Promise<BackupData> => {
     if (file.size > MAX_IMPORT_FILE_SIZE_BYTES) {
-        throw new Error("Backup file is too large (max 50MB).");
+        throw new BackupError('too_large', "Backup file is too large (max 50MB).");
+    }
+    if (file.size === 0) {
+        throw new BackupError('not_backup', NOT_A_BACKUP_MESSAGE);
     }
 
+    const first = new Uint8Array(await readBlobAsArrayBuffer(file.slice(0, 1)))[0];
     let restored: unknown;
-    if (password) {
+    if ((first === 1 || first === 2) && file.size >= ENCRYPTED_BACKUP_MIN_BYTES) {
+        if (!password) throw new BackupError('password_needed', 'This backup is encrypted. A password is needed.');
         restored = await decryptBackup(file, password);
     } else {
-        // Plain JSON parsing
+        let text: string;
         try {
-            const text = await readBlobAsText(file);
-            restored = JSON.parse(text);
-        } catch (e) {
-            throw new Error("Invalid file format. Please ensure you uploaded a valid JSON backup, or check the box to decrypt if it is encrypted.");
+            text = await readBlobAsText(file);
+            // A byte order mark (some editors add one) is not part of the JSON.
+            restored = JSON.parse(text.replace(/^\uFEFF/, ''));
+        } catch {
+            // Not JSON. A low control byte means binary from some other version; anything else is just not ours.
+            const looksBinary = first < 32 && first !== 1 && first !== 2 && first !== 9 && first !== 10 && first !== 13;
+            throw looksBinary
+                ? new BackupError('unsupported_version', `Unsupported backup version (v${first}). Please update the app to import this backup.`)
+                : new BackupError('not_backup', NOT_A_BACKUP_MESSAGE);
         }
     }
 
     if (!isValidBackupShape(restored)) {
-        throw new Error("Invalid file format. Please ensure you uploaded a valid JSON backup, or check the box to decrypt if it is encrypted.");
+        throw new BackupError('not_backup', NOT_A_BACKUP_MESSAGE);
     }
     return restored;
 };
 
+export type DataFileKind =
+    | { kind: 'mooneva'; encrypted: boolean }
+    | { kind: 'other_app'; source: ExternalImportResult['source'] }
+    | { kind: 'unknown' };
+
+/**
+ * What a picked file is, by the same rules Restore and Import use, so a file picked under the
+ * wrong one can be sent to the other. Reads only; never throws.
+ */
+export const identifyDataFile = async (file: File): Promise<DataFileKind> => {
+    if (file.size === 0 || file.size > MAX_IMPORT_FILE_SIZE_BYTES) return { kind: 'unknown' };
+    try {
+        const first = new Uint8Array(await readBlobAsArrayBuffer(file.slice(0, 1)))[0];
+        if ((first === 1 || first === 2) && file.size >= ENCRYPTED_BACKUP_MIN_BYTES) return { kind: 'mooneva', encrypted: true };
+        const text = (await readBlobAsText(file)).replace(/^\uFEFF/, '');
+        try {
+            if (isValidBackupShape(JSON.parse(text))) return { kind: 'mooneva', encrypted: false };
+        } catch { /* not JSON: may still be a CSV export */ }
+        const other = parseExternalImport(text);
+        return other ? { kind: 'other_app', source: other.source } : { kind: 'unknown' };
+    } catch {
+        return { kind: 'unknown' };
+    }
+};
+
 // --- Backup Sharing (Merged) ---
 
-export const shareOrDownloadBackup = async (blob: Blob, filename = 'mooneva-backup.enc') => {
+/**
+ * 'shared': handed to the system share sheet (we cannot see where the user saved it).
+ * 'downloaded': the browser was asked to download it (no share sheet here, or the share call failed); we cannot see the result either.
+ * 'cancelled': the share sheet was dismissed. Capacitor's Share rejects with "Share canceled" on iOS and Android, which is
+ * the only way to tell a dismissal from a failure, so nothing is downloaded behind the user's back.
+ */
+export const shareOrDownloadBackup = async (blob: Blob, filename = 'mooneva-backup.enc'): Promise<'shared' | 'downloaded' | 'cancelled'> => {
     try {
         // Convert Blob to Base64 for Capacitor
         const reader = new FileReader();
@@ -818,15 +935,8 @@ export const shareOrDownloadBackup = async (blob: Blob, filename = 'mooneva-back
             directory: Directory.Cache,
         });
 
-        // Share the File URI
-        await Share.share({
-            title: 'Mooneva Backup',
-            text: filename.endsWith('.enc') ? 'Keep this file safe! It is encrypted with your password.' : 'Mooneva backup file.',
-            files: [result.uri],
-        });
-
-        // Clean up temporary cache export file after sharing
-        setTimeout(async () => {
+        // Clean up the temporary cache export file after sharing
+        const cleanUpLater = () => setTimeout(async () => {
             try {
                 await Filesystem.deleteFile({
                     path: filename,
@@ -837,6 +947,23 @@ export const shareOrDownloadBackup = async (blob: Blob, filename = 'mooneva-back
             }
         }, 60000);
 
+        // Share the File URI
+        try {
+            await Share.share({
+                title: 'Mooneva Backup',
+                text: filename.endsWith('.enc') ? 'Keep this file safe! It is encrypted with your password.' : 'Mooneva backup file.',
+                files: [result.uri],
+            });
+        } catch (shareError) {
+            if (/cancel/i.test(shareError instanceof Error ? shareError.message : String(shareError))) {
+                cleanUpLater();
+                return 'cancelled';
+            }
+            throw shareError;
+        }
+        cleanUpLater();
+
+        return 'shared';
     } catch (e) {
         // Fallback to classic download (Browsers / Desktop)
         const url = URL.createObjectURL(blob);
@@ -847,6 +974,7 @@ export const shareOrDownloadBackup = async (blob: Blob, filename = 'mooneva-back
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+        return 'downloaded';
     }
 };
 

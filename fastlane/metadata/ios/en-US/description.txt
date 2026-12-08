@@ -1,0 +1,43 @@
+Mooneva is a private period tracker and cycle calendar that works completely offline. Track your period, ovulation, fertile window and symptoms without an account. Your data stays on your device, encrypted, and is never sent anywhere.
+
+Why Mooneva
+• No account, no cloud, no ads, no trackers
+• The app makes no network connections, so your data has nowhere to go
+• Your data is encrypted on your device (PBKDF2 and AES-GCM)
+• Open source (GPL-3.0), so anyone can check what it does
+
+Made for your goal
+Tell Mooneva what you use it for, and it shows what matters to you:
+• Track my period: know when your next period is due
+• Trying to get pregnant: fertile window and ovulation estimates
+• Hormonal birth control: reminders for the pill, patch, ring, injection, IUD or implant
+• Irregular cycles: for PCOS, perimenopause or cycles that change a lot
+• Pregnant: see which week you are in
+
+Period and cycle tracking
+• Period calendar with predictions that adapt to your own cycles
+• Fertile window, ovulation and PMS days at a glance
+• Reminders for your period, ovulation, PMS, daily log and pill
+• Cycle history and trends, with symptom patterns by cycle day
+
+Daily log
+• Flow, spotting, mood and 20 symptoms, plus your own
+• Discharge, sex, libido, pill time, medications and notes
+• A PDF report for your doctor, for any date range
+
+Privacy tools
+• PIN lock that locks again after the time you choose
+• Disguise mode: the app looks like a to-do list, with its own icon
+• Kid mode hides adult options everywhere, including the report
+
+Your data, your control
+• Back up to a file, or automatically to a folder you choose, with or without a password
+• Move to a new phone step by step
+• Import your history from other apps
+• Delete everything at any time
+
+Also
+• Mooneva Lab: time your cup, disc, pad or tampon and estimate how much you bleed
+• Many languages, including Persian and Arabic
+
+Predictions are estimates based on your past cycles. Mooneva is not a method of contraception and does not replace medical advice.

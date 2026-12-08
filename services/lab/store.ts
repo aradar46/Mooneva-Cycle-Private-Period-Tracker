@@ -5,6 +5,7 @@
 import { App } from '@capacitor/app';
 import Logger from '../logger';
 import { LAB_STORAGE_KEY, encryptString, decryptString, isWiping } from '../logic/storage';
+import { readBlob, removeBlob, writeBlob } from '../logic/blobStore';
 import {
     DEFAULT_LAB_SETTINGS,
     EMPTY_LAB_DATA,
@@ -128,7 +129,7 @@ const writeNow = async (): Promise<void> => {
     try {
         const encrypted = await encryptString(JSON.stringify(toStored(state.data)));
         if (isWiping()) return; // a pending save must not bring Lab data back after a wipe
-        localStorage.setItem(LAB_STORAGE_KEY, encrypted);
+        await writeBlob(LAB_STORAGE_KEY, encrypted);
     } catch (e) {
         dirty = true;
         Logger.error('Failed to save Lab data:', errName(e));
@@ -159,7 +160,7 @@ const scheduleSave = () => {
 const load = async (): Promise<void> => {
     let next: LabState;
     try {
-        const stored = localStorage.getItem(LAB_STORAGE_KEY);
+        const stored = await readBlob(LAB_STORAGE_KEY);
         if (!stored) {
             next = { status: 'ready', data: EMPTY_LAB_DATA };
         } else {
@@ -210,7 +211,7 @@ const resetLabData = async (): Promise<void> => {
     }
     dirty = false;
     await writeChain;
-    localStorage.removeItem(LAB_STORAGE_KEY);
+    await removeBlob(LAB_STORAGE_KEY);
     rejected = NO_REJECTED;
     loadPromise = Promise.resolve();
     setState({ status: 'ready', data: EMPTY_LAB_DATA });
@@ -290,7 +291,7 @@ export type LabActions = typeof labActions;
 /** Lab data as stored on disk, or undefined when there is none (or it cannot be read). */
 export const loadLabForBackup = async (): Promise<unknown | undefined> => {
     await flushLabNow(); // a manual backup should include an edit made a moment ago
-    const stored = localStorage.getItem(LAB_STORAGE_KEY);
+    const stored = await readBlob(LAB_STORAGE_KEY);
     if (!stored) return undefined;
     try {
         return JSON.parse(await decryptString(stored));
@@ -315,7 +316,7 @@ export const saveLabFromBackup = async (raw: unknown): Promise<boolean> => {
     dirty = false;
     await writeChain;
     rejected = parsed.rejected;
-    localStorage.setItem(LAB_STORAGE_KEY, await encryptString(JSON.stringify(toStored(parsed.data))));
+    await writeBlob(LAB_STORAGE_KEY, await encryptString(JSON.stringify(toStored(parsed.data))));
     // A restore deliberately replaces even a Lab state that failed to load.
     setState({ status: 'ready', data: parsed.data });
     loadPromise = loadPromise ?? Promise.resolve();

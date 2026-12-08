@@ -15,6 +15,7 @@ import {
   requestNotificationPermission,
 } from '../../services/notifications';
 import { Capacitor } from '@capacitor/core';
+import { ConfirmDialog } from '../Dialog';
 import type { AppSettings, ContraceptionReminder } from '../../types';
 
 const isValidReminderTime = (value: string) => /^([01]\d|2[0-3]):([0-5]\d)$/.test(value);
@@ -99,13 +100,17 @@ export const NotificationManagerScreen: React.FC<NotificationManagerScreenProps>
       ? '4 weeks: in for 3 weeks, out for 1.'
       : 'Due date reminder; early warning optional.';
 
+  // Asks in an in-app dialog; the action runs only if the user taps "Settings".
+  const [settingsPrompt, setSettingsPrompt] = React.useState<{ msg: string; onConfirm: () => void } | null>(null);
+  const askSettings = (msg: string, onConfirm: () => void) => setSettingsPrompt({ msg, onConfirm });
+
   const promptExactAlarmIfNeeded = async () => {
     if (await canScheduleExactAlarms()) return;
     const msg = t(
       'notifications.exact_alarm_message',
       'Reminders may arrive late or not at all. Allow alarms & reminders in device settings for on-time delivery.',
     );
-    if (confirm(msg)) await openExactAlarmSettings();
+    askSettings(msg, () => { void openExactAlarmSettings(); });
   };
 
   const handleToggle = async (key: keyof AppSettings, currentValue: boolean) => {
@@ -114,9 +119,7 @@ export const NotificationManagerScreen: React.FC<NotificationManagerScreenProps>
       const granted = await requestNotificationPermission();
       if (!granted && Capacitor.isNativePlatform()) {
         const msg = t('notifications.permission_denied_message', 'Notifications are disabled. Please enable them in your device settings to receive reminders.');
-        if (confirm(msg)) {
-          openNotificationSettings();
-        }
+        askSettings(msg, openNotificationSettings);
         return;
       }
       await promptExactAlarmIfNeeded();
@@ -138,7 +141,7 @@ export const NotificationManagerScreen: React.FC<NotificationManagerScreenProps>
     const granted = await requestNotificationPermission();
     if (!granted && Capacitor.isNativePlatform()) {
       const msg = t('notifications.permission_denied_message', 'Notifications are disabled. Please enable them in your device settings to receive reminders.');
-      if (confirm(msg)) openNotificationSettings();
+      askSettings(msg, openNotificationSettings);
       return;
     }
     await promptExactAlarmIfNeeded();
@@ -179,6 +182,16 @@ export const NotificationManagerScreen: React.FC<NotificationManagerScreenProps>
 
   return (
     <ScreenWrapper>
+      {settingsPrompt && (
+        <ConfirmDialog
+          title={t('notifications.title')}
+          message={settingsPrompt.msg}
+          confirmLabel={t('common.settings')}
+          cancelLabel={t('common.cancel')}
+          onCancel={() => setSettingsPrompt(null)}
+          onConfirm={() => { const go = settingsPrompt.onConfirm; setSettingsPrompt(null); go(); }}
+        />
+      )}
       <div className="flex-1 flex flex-col overflow-hidden bg-[#F0F2F5]">
         {/* Header: back + title */}
         <div className="flex items-center gap-4 px-4 py-4 border-b border-slate-100 shadow-sm shrink-0">
@@ -188,7 +201,7 @@ export const NotificationManagerScreen: React.FC<NotificationManagerScreenProps>
             className="w-10 h-10 rounded-full hover:bg-slate-50 flex items-center justify-center transition-colors text-slate-600"
             aria-label={t('common.back', 'Back')}
           >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="w-5 h-5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
           </button>

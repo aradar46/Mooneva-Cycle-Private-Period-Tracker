@@ -24,17 +24,17 @@ const Header: React.FC<HeaderProps> = ({ isCloaked, cycleStatus, taskCount = 0, 
 
   return (
     <header
-      dir="ltr"
       className={`relative z-50 px-6 pt-3 pb-1.5 flex justify-between items-start shrink-0 w-full transition-all duration-500 overflow-visible ${isCloaked ? 'bg-slate-900 border-b border-white/10' : 'bg-[#F0F2F5]'}`}
     >
       {/* Main Content Area */}
       <div className={`min-w-0 flex-1 relative z-10 flex items-center justify-between gap-2`}>
         {!isCloaked ? (
           <>
-            <div className="flex items-center flex-shrink-0">
-              <img src="/bitmap.png" alt="Mooneva" className="h-8 w-auto object-contain drop-shadow-xl" />
+            {/* On narrow screens the logo scales down rather than sliding under the buttons. */}
+            <div className="flex items-center min-w-0">
+              <img src="/bitmap.png" alt="Mooneva" className="h-8 w-auto max-w-full object-contain object-left rtl:object-right drop-shadow-xl" />
             </div>
-            <div className="flex-1 min-w-0 flex justify-end items-center gap-2">
+            <div className="flex-shrink-0 flex justify-end items-center gap-2">
               {onBackupClick && (
                 <button
                   type="button"
@@ -45,20 +45,26 @@ const Header: React.FC<HeaderProps> = ({ isCloaked, cycleStatus, taskCount = 0, 
                     backgroundColor: '#F0F2F5',
                     boxShadow: '4px 4px 8px rgba(163, 177, 198, 0.4), -4px -4px 8px rgba(255, 255, 255, 0.8)'
                   }}
-                  aria-label={t('settings.auto_backup', 'Automatic backup')}
+                  aria-label={t('common.backup')}
+                  title={t('common.backup')}
                   data-testid="header-backup"
                 >
+                  {/* A tray with an arrow ("save a copy"), the same icon as Create Backup in Data Management.
+                      The circular arrow it replaced read as "refresh". Icon-only, like the bell: a text label
+                      crowded the header and runs long in some languages (ru, uk, ar). */}
                   <svg
-                    className={`w-5 h-5 ${backupState === 'running' ? 'animate-spin' : ''}`}
+                    className={`w-5 h-5 ${backupState === 'running' ? 'animate-pulse' : ''}`}
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
                     strokeWidth={2}
                     strokeLinecap="round"
                     strokeLinejoin="round"
+                    aria-hidden="true"
                   >
-                    <path d="M21 12a9 9 0 1 1-3-6.7" />
-                    <polyline points="21 3 21 9 15 9" />
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
                   </svg>
                 </button>
               )}

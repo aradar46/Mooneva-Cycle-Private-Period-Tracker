@@ -10,6 +10,7 @@ import { formatLocalTimeHHmm } from '../utils/timeFormat';
 import { useAutoSave } from '../hooks/useAutoSave';
 import { useMooneva } from '../contexts/MoonevaContext';
 import CustomEntryChips from './CustomEntryChips';
+import { ConfirmDialog } from './Dialog';
 import { canonicalMood, canonicalSymptom, CUSTOM_MOOD_COLORS, isCustomMood, isCustomSymptom, NameOpts } from '../services/logic/logNames';
 import enLocale from '../locales/en.json';
 
@@ -210,12 +211,15 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
     type TabId = 'flow' | 'mood' | 'symptoms' | 'notes' | 'pill';
     const [activeTab, setActiveTab] = useState<TabId>('flow');
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+    const [confirmEndPregnancy, setConfirmEndPregnancy] = useState(false);
+    // Icon-only tabs: text labels did not fit one row at 360 px in 10 of 14 languages, and two
+    // rows cost too much height. The label stays as the tab's accessible name and tooltip.
     const tabItems = [
-        { id: 'flow' as const, labelKey: 'log.flow_tab' },
-        { id: 'mood' as const, labelKey: 'log.mood' },
-        { id: 'symptoms' as const, labelKey: 'log.vitals_tab' },
-        { id: 'notes' as const, labelKey: 'log.notes' },
-        { id: 'pill' as const, labelKey: 'log.pill_tab' }
+        { id: 'flow' as const, labelKey: 'log.flow_tab', icon: <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" /> },
+        { id: 'mood' as const, labelKey: 'log.mood', icon: <><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" /></> },
+        { id: 'symptoms' as const, labelKey: 'log.vitals_tab', icon: <><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></> },
+        { id: 'notes' as const, labelKey: 'log.notes', icon: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></> },
+        { id: 'pill' as const, labelKey: 'log.pill_tab', icon: <><path d="M10.5 20.5a4.95 4.95 0 0 1-7-7l10-10a4.95 4.95 0 0 1 7 7z" /><path d="M8.5 8.5l7 7" /></> }
     ];
 
     useEffect(() => {
@@ -244,7 +248,7 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
         if (next.length <= mood.length || next.length <= MAX_MOODS) setMood(next);
     };
 
-    const handlePregnancyToggle = () => setPregnancyStart(!pregnancyStart);
+    const handlePregnancyToggle = () => { if (canToggleStart) setPregnancyStart(!pregnancyStart); };
 
     /**
      * The end toggle needs a pregnancy to end. The span is computed with this day's own end
@@ -261,6 +265,18 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
         const alreadyEnds = otherEnd && otherEnd <= span.end ? otherEnd : undefined;
         return { inSpan: !!span, alreadyEnds, future: date > today };
     })();
+    /**
+     * The start toggle needs a day outside any running pregnancy: a second start inside one is
+     * ignored by getPregnancySpans (a mis-tap), so switching it on would change nothing. The span is
+     * computed with this day's own start ignored, and a start already saved can always be switched off.
+     */
+    const startState = (() => {
+        const today = getTodayStr();
+        const others = { ...logs, [date]: { ...logs[date], date, symptoms: logs[date]?.symptoms ?? [], pregnancyStart: false } };
+        const span = findPregnancySpan(getPregnancySpans(others, periods, today), date);
+        return { insideStartedOn: span?.start, future: date > today };
+    })();
+    const canToggleStart = pregnancyStart || (!startState.insideStartedOn && !startState.future);
     // A stored marker that no pregnancy span owns (a period cut the span short) shows as off.
     const endShown = pregnancyEnd && endState.inSpan;
     const canToggleEnd = endShown || (endState.inSpan && !endState.alreadyEnds && !endState.future);
@@ -274,9 +290,6 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
         <div className="space-y-3">
             <div className="flex items-center gap-2 pl-1 flex-wrap">
                 <span className="text-[9px] font-black uppercase tracking-[0.2em] text-violet-400">{t('log.pregnancy', 'Pregnancy')}</span>
-                <span className="text-[8px] font-bold uppercase tracking-[0.1em] text-violet-400/80 bg-violet-100/60 rounded-full px-2 py-0.5">
-                    {t('log.experimental', 'Experimental, needs feedback')}
-                </span>
                 <div className="h-[1.5px] w-6 bg-violet-200 rounded-full" />
             </div>
             <button
@@ -285,7 +298,9 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                 aria-checked={!!pregnancyStart}
                 aria-labelledby="preg-start-label"
                 aria-describedby="preg-start-desc"
-                className="w-full text-start flex items-center justify-between gap-3 p-4 bg-[#F0F2F5] rounded-xl border border-slate-200/50 cursor-pointer transition-all active:scale-[0.99]"
+                aria-disabled={!canToggleStart}
+                disabled={!canToggleStart}
+                className={`w-full text-start flex items-center justify-between gap-3 p-4 bg-[#F0F2F5] rounded-xl border border-slate-200/50 transition-all ${canToggleStart ? 'cursor-pointer active:scale-[0.99]' : 'cursor-not-allowed opacity-50'}`}
                 style={{ boxShadow: 'inset 2px 2px 4px rgba(163, 177, 198, 0.3)' }}
                 onClick={() => handlePregnancyToggle()}
                 data-testid="pregnancy-start-toggle"
@@ -295,7 +310,11 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                         {t('log.pregnancy_start_question', 'Pregnancy started on this day?')}
                     </span>
                     <p id="preg-start-desc" className="text-[9px] text-slate-400 mt-0.5">
-                        {t('log.pregnancy_start_desc', 'Ends by itself when your next period starts')}
+                        {!canToggleStart && startState.insideStartedOn
+                            ? t('log.pregnancy_start_inside', { date: dayMonthYear(parseLocalDate(startState.insideStartedOn), i18n.language) })
+                            : !canToggleStart
+                                ? t('log.pregnancy_start_future')
+                                : t('log.pregnancy_start_desc', 'Ends by itself when your next period starts')}
                     </p>
                 </div>
                 <div
@@ -515,7 +534,7 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                 <div className="flex items-center gap-2 mb-4 mt-4">
                     {!meta.isUnavailableFuture && (
                         <div
-                            className="daily-log-tabs flex-1 min-w-0 flex flex-nowrap gap-0 p-1.5 bg-[#F0F2F5] rounded-2xl overflow-x-auto no-scrollbar mt-[5px]"
+                            className="daily-log-tabs flex-1 min-w-0 flex flex-nowrap justify-between gap-0.5 p-1 bg-[#F0F2F5] rounded-2xl mt-[5px]"
                             role="tablist"
                             aria-label={t('log.daily_log_tabs', 'Daily log tabs')}
                             style={{ boxShadow: 'inset 3px 3px 6px rgba(163, 177, 198, 0.4), inset -3px -3px 6px rgba(255, 255, 255, 0.8)' }}
@@ -525,15 +544,19 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                                     key={tab.id}
                                     role="tab"
                                     aria-selected={activeTab === tab.id}
+                                    aria-label={t(tab.labelKey)}
+                                    title={t(tab.labelKey)}
                                     onClick={() => setActiveTab(tab.id)}
-                                    className={`daily-log-tab flex-shrink-0 flex items-center justify-center px-3 py-2 rounded-xl text-[11px] font-semibold tracking-wide uppercase transition-all duration-200
+                                    className={`daily-log-tab flex-1 flex items-center justify-center py-2 rounded-xl transition-all duration-200
                                     ${activeTab === tab.id ? 'daily-log-tab-active text-slate-700' : 'daily-log-tab-inactive text-slate-400 hover:text-slate-600'}`}
                                     style={activeTab === tab.id ? {
                                         backgroundColor: '#F0F2F5',
                                         boxShadow: '3px 3px 6px rgba(163, 177, 198, 0.4), -3px -3px 6px rgba(255, 255, 255, 0.8)'
                                     } : {}}
                                 >
-                                    {t(tab.labelKey)}
+                                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                        {tab.icon}
+                                    </svg>
                                 </button>
                             ))}
                         </div>
@@ -555,6 +578,16 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                     )}
                 </div>
 
+                {confirmEndPregnancy && (
+                    <ConfirmDialog
+                        title={t('log.end_pregnancy_title')}
+                        message={t('log.end_pregnancy_confirm', { date: dayMonthYear(parseLocalDate(date), i18n.language) })}
+                        confirmLabel={t('log.end_pregnancy')}
+                        cancelLabel={t('common.cancel')}
+                        onCancel={() => setConfirmEndPregnancy(false)}
+                        onConfirm={() => { setPregnancyEnd(true); setConfirmEndPregnancy(false); }}
+                    />
+                )}
                 {meta.isUnavailableFuture ? (
                     <div className="py-[13px] px-6 text-center">
                         <p className="text-[13px] font-medium text-slate-400 leading-relaxed max-w-[240px] mx-auto">
@@ -596,6 +629,21 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                                                         </svg>
                                                     }
                                                 />
+                                                {/* Inside a pregnancy: end it on this day, the same marker as the Advanced switch (owner, 2026-12-07). */}
+                                                {canToggleEnd && !endShown && (
+                                                    <ActionCircle
+                                                        onClick={() => setConfirmEndPregnancy(true)}
+                                                        // "Schwangerschaft beenden" can't fit a 58 px circle: one short word, the full name for screen readers.
+                                                        label={t('log.end_pregnancy_short')}
+                                                        ariaLabel={t('log.end_pregnancy')}
+                                                        icon={
+                                                            <svg viewBox="0 0 24 24" className="w-5 h-5 text-violet-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                                                <path d="M5 21V4" />
+                                                                <path d="M5 4h11l-2 4 2 4H5" />
+                                                            </svg>
+                                                        }
+                                                    />
+                                                )}
                                             </>
                                         ) : (
                                             /* All Flow intensities when inside a period */
@@ -640,7 +688,7 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
 
                         {activeTab === 'mood' && (
                             <section className="flex flex-col gap-3">
-                                <div className="flex flex-wrap gap-x-4 gap-y-3 py-4 items-center justify-center max-w-[280px] mx-auto">
+                                <div className="flex flex-wrap gap-x-3 gap-y-3 py-4 items-center justify-center max-w-[308px] mx-auto">
                                     {MOOD_OPTIONS.map(opt => (
                                         <MoodCircle
                                             key={opt.id}
@@ -652,6 +700,7 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                                         </MoodCircle>
                                     ))}
                                 </div>
+                                <p className={`-mt-3 text-center text-[9px] transition-colors ${mood.length >= MAX_MOODS ? 'font-bold text-rose-400' : 'text-slate-400'}`}>{t('log.mood_limit', 'Pick up to {{count}}', { count: MAX_MOODS })}</p>
                                 <span className="pl-1 text-[9px] font-bold uppercase tracking-[0.15em] text-slate-400">{t('log.custom_own', 'Your own')}</span>
                                 <CustomEntryChips
                                     key={date}
@@ -663,6 +712,8 @@ const DailyLogPanel: React.FC<DailyLogPanelProps> = ({
                                     canonicalize={typedMood}
                                     isCustom={isCustomMood}
                                     selectedLook={CUSTOM_MOOD_SELECTED}
+                                    full={mood.length >= MAX_MOODS}
+                                    fullHint={t('log.mood_limit_reached', 'All {{count}} picked. Unselect one to add another.', { count: MAX_MOODS })}
                                     placeholder={t('log.custom_mood_add', 'Add a mood')}
                                 />
                             </section>
@@ -883,12 +934,16 @@ interface SelectionCircleProps {
     onClick: () => void;
     colorConfig: { color: string; dark: string; shadow: string };
     className?: string;
+    /** Width and height; mood circles are larger so their words fit. */
+    sizeClass?: string;
     /** Exposes isSelected as aria-pressed. Action circles are not toggles and leave it off. */
     toggle?: boolean;
+    /** Full name when the visible label is shortened to fit the circle. */
+    ariaLabel?: string;
     children: React.ReactNode;
 }
 
-const SelectionCircle: React.FC<SelectionCircleProps> = ({ isSelected, onClick, colorConfig, className = '', toggle = false, children }) => {
+const SelectionCircle: React.FC<SelectionCircleProps> = ({ isSelected, onClick, colorConfig, className = '', sizeClass = 'w-[58px] h-[58px]', toggle = false, ariaLabel, children }) => {
     const selectedStyle = {
             boxShadow: `8px 8px 16px ${colorConfig.shadow}, -4px -4px 12px rgba(255, 255, 255, 0.8)`,
             border: `3px solid ${colorConfig.color}`,
@@ -908,7 +963,8 @@ const SelectionCircle: React.FC<SelectionCircleProps> = ({ isSelected, onClick, 
         <button
             onClick={onClick}
             aria-pressed={toggle ? isSelected : undefined}
-            className={`daily-log-selection-circle ${isSelected ? 'daily-log-selection-circle-selected z-10' : 'daily-log-selection-circle-idle bg-[#F0F2F5]'} ${className} relative flex flex-col items-center justify-center w-[58px] h-[58px] rounded-full transition-all duration-300 active:scale-95`}
+            aria-label={ariaLabel}
+            className={`daily-log-selection-circle ${isSelected ? 'daily-log-selection-circle-selected z-10' : 'daily-log-selection-circle-idle bg-[#F0F2F5]'} ${className} relative flex flex-col items-center justify-center ${sizeClass} rounded-full transition-all duration-300 active:scale-95`}
             style={isSelected ? selectedStyle : idleStyle}
         >
             {children}
@@ -919,7 +975,7 @@ const SelectionCircle: React.FC<SelectionCircleProps> = ({ isSelected, onClick, 
 const MoodCircle: React.FC<{ config: MoodOptionConfig; isSelected: boolean; onClick: () => void; children: React.ReactNode }> = ({
     config, isSelected, onClick, children
 }) => (
-    <SelectionCircle isSelected={isSelected} onClick={onClick} colorConfig={config} className="daily-log-mood-circle" toggle>
+    <SelectionCircle isSelected={isSelected} onClick={onClick} colorConfig={config} className="daily-log-mood-circle" sizeClass="w-[68px] h-[68px]" toggle>
         <span className="min-w-0 max-w-full px-1 text-[clamp(7px,2.5vw,9px)] font-black uppercase leading-[1.1] tracking-[0.08em] text-center [overflow-wrap:anywhere]">{children}</span>
     </SelectionCircle>
 );
@@ -938,12 +994,12 @@ const FlowCircle: React.FC<{ isSelected: boolean; onClick: () => void; label: st
     );
 };
 
-const ActionCircle: React.FC<{ onClick: () => void; label: string; icon: React.ReactNode }> = ({
-    onClick, label, icon
+const ActionCircle: React.FC<{ onClick: () => void; label: string; icon: React.ReactNode; ariaLabel?: string }> = ({
+    onClick, label, icon, ariaLabel
 }) => {
     const config = { color: '#fb7185', dark: '#9f1239', shadow: 'rgba(251, 113, 133, 0.3)' };
     return (
-        <SelectionCircle isSelected={false} onClick={onClick} colorConfig={config} className="daily-log-action-circle">
+        <SelectionCircle isSelected={false} onClick={onClick} colorConfig={config} className="daily-log-action-circle" ariaLabel={ariaLabel}>
             <div className="flex flex-col items-center gap-1">
                 {icon}
                 <span className="text-[9px] font-black uppercase tracking-[0.05em]">{label}</span>

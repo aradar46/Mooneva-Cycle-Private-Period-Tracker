@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { App as CapApp } from '@capacitor/app';
+import { clearReturnToDataManagement, shouldReturnToDataManagement } from '../utils/returnAfterReload';
 
 export type ViewType = 'calendar' | 'trends' | 'settings' | 'notifications' | 'lab';
 export type SubViewType = 'main' | 'predictions' | 'data_management';
+/** The Data Management path to open on, instead of its first question. */
+export type DataManagementStart = 'backup' | 'restore' | 'import';
 
 /**
  * Full-screen overlays that must swallow the hardware back before navigation sees it.
@@ -23,15 +26,19 @@ export const pushBackInterceptor = (onBack: () => void): (() => void) => {
 };
 
 export const useAppNavigation = () => {
-    const [view, setViewState] = useState<ViewType>('calendar');
+    const [view, setViewState] = useState<ViewType>(() => (shouldReturnToDataManagement() ? 'settings' : 'calendar'));
     const [previousView, setPreviousView] = useState<ViewType | null>(null);
-    const [subView, setSubView] = useState<SubViewType>('main');
+    const [subView, setSubView] = useState<SubViewType>(() => (shouldReturnToDataManagement() ? 'data_management' : 'main'));
+    // Read in the initial state above, cleared here (not there: StrictMode runs initial state twice).
+    useEffect(() => { clearReturnToDataManagement(); }, []);
     /**
      * Where a settings sub-screen was opened from, when that was not the Settings list
      * itself (the calendar's backup shortcut). Closing it returns there instead of
      * stranding the user in a Settings screen they never opened.
      */
     const [subViewOrigin, setSubViewOrigin] = useState<ViewType | null>(null);
+    /** Read once when Data Management opens; cleared when any sub-screen closes. */
+    const [dataManagementStart, setDataManagementStart] = useState<DataManagementStart | undefined>(undefined);
     const viewRef = useRef(view);
     viewRef.current = view;
 
@@ -41,7 +48,8 @@ export const useAppNavigation = () => {
     };
 
     /** Jump straight to a settings sub-screen from another view. */
-    const openSubViewFrom = (origin: ViewType, sub: SubViewType) => {
+    const openSubViewFrom = (origin: ViewType, sub: SubViewType, start?: DataManagementStart) => {
+        setDataManagementStart(start);
         setSubViewOrigin(origin);
         setPreviousView(viewRef.current);
         setViewState('settings');
@@ -50,6 +58,7 @@ export const useAppNavigation = () => {
 
     const closeSubView = () => {
         setSubView('main');
+        setDataManagementStart(undefined);
         if (subViewOrigin) {
             setViewState(subViewOrigin);
             setSubViewOrigin(null);
@@ -89,6 +98,8 @@ export const useAppNavigation = () => {
         setSubView,
         openSubViewFrom,
         closeSubView,
+        dataManagementStart,
+        setDataManagementStart,
         previousView
     };
 };

@@ -33,6 +33,7 @@ interface MoonevaContextType {
         updatePeriodWithdrawalBleed: (id: string, isWithdrawalBleed: boolean) => Promise<void>;
         updatePeriodIgnoreForAverages: (id: string, ignoreForAverages: boolean) => Promise<void>;
         restorePeriods: (snapshot: PeriodRecord[], logsSnapshot?: Record<string, DailyLog>) => void;
+        markPregnancy: (date: string, marker: 'pregnancyStart' | 'pregnancyEnd') => void;
     };
 }
 
@@ -53,6 +54,7 @@ export const MoonevaProvider: React.FC<{ children: ReactNode }> = ({ children })
         updatePeriodWithdrawalBleed,
         updatePeriodIgnoreForAverages,
         restorePeriods,
+        markPregnancy,
         periods
     } = usePersistence();
 
@@ -255,7 +257,8 @@ export const MoonevaProvider: React.FC<{ children: ReactNode }> = ({ children })
         toggleBleedingDay,
         updatePeriodWithdrawalBleed,
         updatePeriodIgnoreForAverages,
-        restorePeriods
+        restorePeriods,
+        markPregnancy
     }), [
         updateLog,
         updateSettings,
@@ -265,7 +268,8 @@ export const MoonevaProvider: React.FC<{ children: ReactNode }> = ({ children })
         toggleBleedingDay,
         updatePeriodWithdrawalBleed,
         updatePeriodIgnoreForAverages,
-        restorePeriods
+        restorePeriods,
+        markPregnancy
     ]);
 
     const value: MoonevaContextType = useMemo(() => ({

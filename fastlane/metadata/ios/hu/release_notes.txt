@@ -1,0 +1,3 @@
+• Simpler backup and import
+• Easier custom moods and symptoms
+• Better translations and many fixes

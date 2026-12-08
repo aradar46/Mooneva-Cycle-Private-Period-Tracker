@@ -4,7 +4,7 @@ import { ScreenWrapper } from '../ScreenWrapper';
 import Settings from '../Settings';
 import BottomNav from '../BottomNav';
 import { useMooneva } from '../../contexts/MoonevaContext';
-import { SubViewType, ViewType } from '../../hooks/useAppNavigation';
+import { DataManagementStart, SubViewType, ViewType } from '../../hooks/useAppNavigation';
 
 interface SettingsScreenProps {
     subView: SubViewType;
@@ -13,6 +13,7 @@ interface SettingsScreenProps {
     closeSubView: () => void;
     setView: (view: ViewType) => void;
     isCloaked: boolean;
+    dataManagementStart?: DataManagementStart;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
@@ -20,7 +21,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setSubView,
     closeSubView,
     setView,
-    isCloaked
+    isCloaked,
+    dataManagementStart
 }) => {
     const { settings, actions, periods, model } = useMooneva();
     const { updateSettings, updatePeriodWithdrawalBleed } = actions;
@@ -39,6 +41,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     runBackupNow={actions.runBackupNow}
                     pregnancyAwaitingPeriod={model.pregnancySpans.some(sp => sp.awaitingPeriod)}
                     adaptiveApplied={model.cycleModel.adaptiveApplied}
+                    pregnancySpans={model.pregnancySpans}
+                    onMarkPregnancy={actions.markPregnancy}
+                    dataManagementStart={dataManagementStart}
                 />
             </div>
 

@@ -1,33 +1,43 @@
-Mooneva Cycle ist ein privater, vollständig offline nutzbarer Periodentracker und Zykluskalender. Verfolge deine Periode, sage deinen nächsten Zyklus voraus, behalte dein fruchtbares Fenster und den Eisprung im Blick und protokolliere täglich Symptome und Stimmung – ganz ohne Konto und ohne dass ein einziges Byte dein Telefon verlässt.
+Mooneva ist ein privater Periodentracker und Zykluskalender, der komplett offline funktioniert. Verfolge deine Periode, den Eisprung, die fruchtbaren Tage und Symptome. Ganz ohne Konto. Deine Daten bleiben verschlüsselt auf deinem Handy und werden nirgendwohin gesendet.
 
-<b>Warum offline wichtig ist</b>
-Die meisten Perioden-Apps laden deine Zyklusdaten auf Firmenserver hoch, wo sie an Werbetreibende verkauft, bei einem Datenleck offengelegt oder von Behörden angefordert werden können. Mooneva hat gar keine Server. Deine Daten werden mit PBKDF2 und AES-GCM auf deinem Gerät verschlüsselt, und die App fordert nicht einmal die Internetberechtigung an – es gibt nichts zu übertragen und nichts herauszugeben.
+Warum Mooneva
+• Kein Konto, keine Cloud, keine Werbung, keine Tracker
+• Die App hat keine Internetberechtigung, deshalb kann sie deine Daten nirgendwohin senden
+• Deine Daten sind auf deinem Gerät verschlüsselt (PBKDF2 und AES-GCM)
+• Open Source (GPL-3.0): Alle können prüfen, was die App tut
 
-<b>Funktionen</b>
-<ul>
-<li>Perioden- und Zyklusverfolgung mit adaptiven Vorhersagen</li>
-<li>Schätzung von fruchtbarem Fenster und Eisprung</li>
-<li>PMS-Warnungen</li>
-<li>Tageslog: Stimmung, Symptome, Blutungsstärke, Ausfluss, Sex und Libido</li>
-<li>Erinnerungen für Pille und Verhütung – Pille, Pflaster, Ring, Spritze, Spirale, Implantat</li>
-<li>Trends, Zyklusverlauf und Symptom-Heatmaps nach Zyklustag</li>
-<li>Klinischer PDF-Bericht zum Teilen mit deiner Ärztin/deinem Arzt</li>
-<li>Verhütungsmodus – blendet Fruchtbarkeit aus, markiert Abbruchblutungen</li>
-<li>Schwangerschaftsmodus – pausiert Vorhersagen und Erinnerungen</li>
-<li>Diskret-Modus – tarnt die App als Aufgabenliste, inklusive Icon und Name</li>
-<li>PIN-Sperre mit einstellbarem Timeout</li>
-<li>Verschlüsseltes Backup und Wiederherstellung</li>
-<li>Import deines Verlaufs aus drip, Flo, Clue und SimpleInnovation</li>
-<li>Persischer (Jalaali-)Kalender und vollständige Rechts-nach-links-Unterstützung</li>
-<li>Einstellbarer erster Wochentag</li>
-<li>Dunkles Design</li>
-</ul>
+Passend zu deinem Ziel
+Sag Mooneva, wofür du die App nutzt, und sie zeigt dir, was für dich wichtig ist:
+• Meine Periode verfolgen: wissen, wann deine nächste Periode kommt
+• Kinderwunsch: Schätzung von fruchtbaren Tagen und Eisprung
+• Hormonelle Verhütung: Erinnerungen an Pille, Pflaster, Vaginalring, Spritze, Spirale oder Implantat
+• Unregelmäßige Zyklen: bei PCOS, in der Perimenopause oder bei stark schwankenden Zyklen
+• Schwanger: Sieh, in welcher Schwangerschaftswoche du bist
 
-<b>Verfügbar in 14 Sprachen</b>
-Englisch, Deutsch, Spanisch, Schwedisch, Chinesisch, Persisch, Arabisch, Türkisch, Französisch, Ukrainisch, Italienisch, Ungarisch, Russisch und Portugiesisch.
+Perioden- und Zyklustracking
+• Periodenkalender mit Prognosen, die sich an deine eigenen Zyklen anpassen
+• Fruchtbare Tage, Eisprung und PMS-Tage auf einen Blick
+• Erinnerungen an Periode, Eisprung, PMS, Tagesprotokoll und Pille
+• Zyklusverlauf und Trends mit Symptommustern nach Zyklustag
 
-<b>Datenschutz</b>
-Keine Konten. Keine Cloud. Keine Analyse-Tools, keine Absturzberichte, keine Werbe-SDKs, keine Dienste von Drittanbietern jeglicher Art. Mooneva kann deine Daten nicht einsehen, weil sie nie bei uns ankommen.
+Tagesprotokoll
+• Blutungsstärke, Schmierblutung, Stimmung und 20 Symptome, plus eigene
+• Ausfluss, Sex, Libido, Uhrzeit der Pilleneinnahme, Medikamente und Notizen
+• PDF-Bericht für deine Ärztin oder deinen Arzt für jeden gewünschten Zeitraum
 
-<b>Open Source</b>
-Lizenziert unter GPL-3.0-or-later. Vollständiger Quellcode verfügbar auf GitHub.
+Datenschutz-Funktionen
+• PIN-Sperre, die sich nach einer von dir gewählten Zeit automatisch wieder aktiviert
+• Tarnmodus: Die App sieht aus wie eine To-do-Liste mit eigenem App-Symbol und Namen
+• Der Kindermodus blendet Optionen für Erwachsene überall aus, auch im Bericht
+
+Deine Daten, deine Kontrolle
+• Sicherung als Datei oder automatisch in einen Ordner deiner Wahl, mit oder ohne Passwort
+• Schritt für Schritt auf ein neues Handy umziehen
+• Verlauf aus anderen Apps importieren
+• Alle Daten jederzeit löschen
+
+Außerdem
+• Mooneva Lab: Miss, wie lange du Cup, Disc, Binde oder Tampon benutzt, und schätze deinen Blutverlust
+• Viele Sprachen, darunter Persisch und Arabisch
+
+Prognosen sind Schätzungen auf Basis deiner bisherigen Zyklen. Mooneva ist keine Verhütungsmethode und ersetzt keine ärztliche Beratung.

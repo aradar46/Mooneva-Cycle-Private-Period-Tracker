@@ -114,6 +114,11 @@ export type ContraceptionReminder =
       stringCheck?: boolean;
     };
 
+/** What the person uses Mooneva for. See services/logic/goal.ts. */
+export type UserGoal = 'track' | 'fertility' | 'birthControl' | 'pregnancy' | 'irregular';
+/** The goals that are saved; Pregnant and Birth control are always worked out from the data. */
+export type SavedGoal = Extract<UserGoal, 'track' | 'fertility' | 'irregular'>;
+
 export interface AppSettings {
   labEnabled?: boolean; // Shows the Lab tab; off by default
   // Security Feature: Disguises app as Task Manager
@@ -128,11 +133,13 @@ export interface AppSettings {
   pinSalt?: string; // Random per-device/per-PIN salt
   lockTimeout?: 0 | 30 | 120; // seconds before re-locking after backgrounding; 0 = immediate
   onboardingCompleted?: boolean;
+  goal?: SavedGoal; // Read it through displayGoal: absent on older installs, and Pregnant/Birth control come from the data
   adaptivePrediction?: boolean; // If true, derive cycle/period length from history
 
   // Edge Case Settings
   predictionsPaused: boolean; // Pause predictions (covers pregnancy, irregular cycles, etc.)
   isOnBirthControl: boolean;  // If true, hide fertile window and tag bleeds as withdrawal
+  cycleLengthBeforeBirthControl?: number; // Kept aside when birth control goes on; put back when it goes off if the cycle is still 28
   historyArchivedDate?: string;
 
   // New Configs
@@ -185,6 +192,8 @@ export interface AppSettings {
 
   // --- Automatic encrypted backup (device-local; never travels inside a backup) ---
   autoBackupEnabled?: boolean;
+  /** false: automatic backups are plain .json files, the person's choice. Absent (every install before 2026-12) means encrypted. */
+  autoBackupEncrypted?: boolean;
   /** Opaque native folder handle: a SAF tree URI on Android, a security-scoped bookmark on iOS. */
   autoBackupTarget?: string;
   /** Human-readable folder name, shown in Settings so the user knows where backups land. */
@@ -195,6 +204,11 @@ export interface AppSettings {
   autoBackupLastFingerprint?: string;
   /** Message from the last failed attempt, surfaced in Settings so failures are never silent. */
   autoBackupLastError?: string;
+  /**
+   * Epoch ms of the last manual export that worked (device-local like the fields above: never in a backup,
+   * kept on restore). Absent on installs that never exported. Read it through utils/backupStatus.ts.
+   */
+  lastManualBackupAt?: number;
 }
 
 const BIG_6 = [

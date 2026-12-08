@@ -30,7 +30,6 @@ export const TrendsScreen: React.FC<TrendsScreenProps> = ({
                     settings={settings}
                     cycleModel={model.cycleModel}
                     onBack={() => setView('calendar')}
-                    availableSymptoms={settings.symptoms}
                 />
             </div>
             <BottomNav

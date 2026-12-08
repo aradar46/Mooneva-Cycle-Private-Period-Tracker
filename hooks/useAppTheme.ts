@@ -20,7 +20,8 @@ export const useAppTheme = ({ view, discreteMode, darkNeumorphism = false }: Use
         body.removeAttribute('data-theme');
 
         if (discreteMode) {
-            body.classList.add('bg-gray-100', 'text-gray-900', 'antialiased');
+            // No body background class: Tailwind never scans hooks/, so one here would be purged (BUG-A).
+            body.classList.add('text-gray-900', 'antialiased');
             document.title = t('discrete.title');
             const iconUrl = 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📋</text></svg>';
             if (favicon) favicon.href = iconUrl;
@@ -32,7 +33,7 @@ export const useAppTheme = ({ view, discreteMode, darkNeumorphism = false }: Use
             } else if (view === 'calendar') {
                 body.classList.add('bg-[#f5f4f2]');
             } else if (view === 'trends') {
-                body.classList.add('bg-[#fffaf5]');
+                // Trends paints its own background; no body class (BUG-A).
             } else {
                 body.classList.add('bg-white');
             }

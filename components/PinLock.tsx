@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PIN_MAX_LENGTH, normalizePinInput, verifyPin } from '../utils/pin';
+import { clearLockoutState, lockoutSecondsLeft, recordWrongPin, storedTriesLeft } from '../utils/pinLockout';
 
 interface BasePinLockProps {
   correctPin?: string;
@@ -19,57 +20,15 @@ type PinLockProps =
     onCancel: () => void;
   });
 
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_DURATION_SECONDS = 30;
-
-const PIN_LOCKOUT_KEY = 'mooneva_pin_lockout';
-
-interface PinLockoutState {
-  attempts: number;
-  lockedUntil: number;
-}
-
-const readLockoutState = (): PinLockoutState => {
-  try {
-    const raw = localStorage.getItem(PIN_LOCKOUT_KEY);
-    if (!raw) return { attempts: 0, lockedUntil: 0 };
-    const parsed = JSON.parse(raw);
-    return {
-      attempts: typeof parsed.attempts === 'number' ? parsed.attempts : 0,
-      lockedUntil: typeof parsed.lockedUntil === 'number' ? parsed.lockedUntil : 0,
-    };
-  } catch {
-    return { attempts: 0, lockedUntil: 0 };
-  }
-};
-
-const writeLockoutState = (state: PinLockoutState) => {
-  try {
-    localStorage.setItem(PIN_LOCKOUT_KEY, JSON.stringify(state));
-  } catch {
-    // best effort
-  }
-};
-
-const clearLockoutState = () => {
-  try {
-    localStorage.removeItem(PIN_LOCKOUT_KEY);
-  } catch {
-    // best effort
-  }
-};
-
 const PinLock: React.FC<PinLockProps> = (props) => {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   const [error, setError] = useState(false);
-  const [failedAttempts, setFailedAttempts] = useState(() => readLockoutState().attempts);
-  const [lockoutRemaining, setLockoutRemaining] = useState(() => {
-    const { lockedUntil } = readLockoutState();
-    return lockedUntil > Date.now() ? Math.ceil((lockedUntil - Date.now()) / 1000) : 0;
-  });
+  // Tries left after a wrong PIN. Stays on screen (the red field flash does not) so the person knows what happened.
+  const [triesLeft, setTriesLeft] = useState<number | null>(storedTriesLeft);
+  const [lockoutRemaining, setLockoutRemaining] = useState(lockoutSecondsLeft);
   const [isVerifying, setIsVerifying] = useState(false);
-  // Sticky for the session: failedAttempts is reset to 0 the moment the lockout
+  // Sticky for the session: the stored attempt count is reset to 0 the moment the lockout
   // fires, so it cannot tell us on its own that the user has been getting it wrong.
   const [hasFailed, setHasFailed] = useState(false);
 
@@ -99,22 +58,14 @@ const PinLock: React.FC<PinLockProps> = (props) => {
     try {
       const isValid = await verifyPin(input, props.pinHash, props.pinSalt, props.correctPin);
       if (isValid) {
-        setFailedAttempts(0);
         clearLockoutState();
         props.onUnlock();
       } else {
-        const nextAttempts = failedAttempts + 1;
+        const { lockedFor, triesLeft: left } = recordWrongPin();
         setError(true);
         setHasFailed(true);
-        if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
-          const lockedUntil = Date.now() + LOCKOUT_DURATION_SECONDS * 1000;
-          setFailedAttempts(0);
-          setLockoutRemaining(LOCKOUT_DURATION_SECONDS);
-          writeLockoutState({ attempts: 0, lockedUntil });
-        } else {
-          setFailedAttempts(nextAttempts);
-          writeLockoutState({ attempts: nextAttempts, lockedUntil: 0 });
-        }
+        if (lockedFor > 0) setLockoutRemaining(lockedFor);
+        setTriesLeft(left);
         setTimeout(() => {
           setInput('');
           setError(false);
@@ -173,9 +124,13 @@ const PinLock: React.FC<PinLockProps> = (props) => {
           autoFocus
           autoComplete="one-time-code"
         />
-        {error && (
-          <p className="text-xs text-rose-600 text-center">{t('settings.incorrect_pin', 'Incorrect PIN.')}</p>
-        )}
+        {/* Always rendered so screen readers announce the text when it appears. */}
+        {/* Neutral grey on open (count from an earlier session); red "Wrong PIN" only after a try made on this screen. */}
+        <p role="alert" className={`text-xs text-center min-h-[1rem] ${hasFailed ? 'text-rose-600' : 'text-slate-400'}`}>
+          {triesLeft !== null && !isLockedOut
+            ? t(hasFailed ? 'settings.pin_wrong_tries' : 'settings.pin_tries_left', { count: triesLeft })
+            : ''}
+        </p>
         <button
           type="button"
           onClick={handleSubmit}

@@ -64,7 +64,7 @@ There are no analytics, no crash reporters, and no third-party SDKs that phone h
 <div align="center">
   <a href="https://github.com/user-attachments/assets/2ae076d8-84af-4258-b0a4-16b5ff9aa081"><img src="fastlane/metadata/android/en-US/images/demo-poster.png" width="18%" alt="Watch the Mooneva Cycle demo video" /></a>
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01.png" width="18%" alt="Calendar view showing period days, fertile window and cycle day" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02.png" width="18%" alt="Discrete mode disguising the app icon and name" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02.png" width="18%" alt="Disguise mode disguising the app icon and name" />
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03.png" width="18%" alt="Daily log with mood, symptom and flow timelines" />
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04.png" width="18%" alt="Trends showing cycle regularity and flow patterns" />
 </div>
@@ -80,9 +80,9 @@ There are no analytics, no crash reporters, and no third-party SDKs that phone h
 - **Trends and history** across multiple cycles
 - **Pregnancy logging**: mark the start, the span is shown on the calendar and named in your history and clinical report
 - **Clinical report** export (PDF) over a date range you choose
-- **Automatic encrypted backups** to a folder you choose, at most once a day, entirely on-device
+- **Automatic backups** to a folder you choose, at most once a day, entirely on-device, with or without a password (your choice)
 - **Kid mode**: hides Sex and Libido everywhere, including the exported report
-- **Discrete mode**: disguises the app icon and name
+- **Disguise mode**: disguises the app icon and name
 - **PIN lock** with configurable timeout
 - **Reminder notifications** (period, ovulation, daily log, PMS, pill)
 - **Contraception reminders**: pill, patch, ring, injection, IUD, implant

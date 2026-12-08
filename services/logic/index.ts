@@ -9,5 +9,6 @@ export * from './storage';
 export * from './status';
 export * from './importers';
 export * from './settingsInterlocks';
+export * from './goal';
 
 export * from './autoBackup';

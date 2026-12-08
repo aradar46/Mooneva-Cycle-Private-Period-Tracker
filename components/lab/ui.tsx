@@ -1,8 +1,6 @@
 // Small shared pieces for the Lab screens: card styles, icons, the back header and the portal dialog.
-import React, { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { pushBackInterceptor } from '../../hooks/useAppNavigation';
 
 export const FLUID_COLOR = '#d77d8d';
 export const SHADOW = '8px 8px 16px rgba(163, 177, 198, 0.4), -8px -8px 16px rgba(255, 255, 255, 0.8)';
@@ -126,85 +124,5 @@ export const LabHeader: React.FC<{ title: string; onBack?: () => void; right?: R
     );
 };
 
-interface DialogProps {
-    title: string;
-    onClose: () => void;
-    children: React.ReactNode;
-    /** Buttons that stay in view while the body scrolls (the keyboard can leave little room). */
-    footer?: React.ReactNode;
-}
-
-/**
- * Portal dialog in Cycle's pattern (Settings dialogs, CycleInsightModal): fixed overlay,
- * Escape closes it, and Android back closes it through pushBackInterceptor instead of leaving the screen.
- */
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-
-export const Dialog: React.FC<DialogProps> = ({ title, onClose, children, footer }) => {
-    const box = useRef<HTMLDivElement>(null);
-    const closeRef = useRef(onClose);
-    closeRef.current = onClose;
-    useEffect(() => {
-        // Focus moves into the dialog, Tab stays inside it, and focus goes back to where it was on close.
-        const before = document.activeElement as HTMLElement | null;
-        const items = () => Array.from(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-        (items()[0] ?? box.current)?.focus();
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') { closeRef.current(); return; }
-            if (e.key !== 'Tab') return;
-            const list = items();
-            if (list.length === 0) { e.preventDefault(); return; }
-            const first = list[0], last = list[list.length - 1], at = document.activeElement;
-            if (e.shiftKey && (at === first || !box.current?.contains(at))) { e.preventDefault(); last.focus(); }
-            else if (!e.shiftKey && (at === last || !box.current?.contains(at))) { e.preventDefault(); first.focus(); }
-        };
-        window.addEventListener('keydown', onKeyDown);
-        const releaseBack = pushBackInterceptor(() => closeRef.current());
-        return () => {
-            window.removeEventListener('keydown', onKeyDown);
-            releaseBack();
-            before?.focus?.();
-        };
-    }, []);
-
-    return createPortal((
-        <>
-            <div className="lab-dialog-backdrop fixed inset-0 bg-black/40 z-[301]" onClick={onClose} />
-            <div
-                ref={box}
-                tabIndex={-1}
-                role="dialog"
-                aria-modal="true"
-                aria-label={title}
-                className="lab-dialog-box fixed left-4 right-4 top-1/2 -translate-y-1/2 z-[302] outline-none bg-[#F0F2F5] rounded-[28px] p-5 max-w-sm mx-auto flex flex-col"
-            >
-                <h2 className="text-base font-bold text-slate-700 mb-3 shrink-0">{title}</h2>
-                <div className="min-h-0 overflow-y-auto -mx-1 px-1 py-1 -my-1">{children}</div>
-                {footer && <div className="shrink-0 pt-4">{footer}</div>}
-            </div>
-        </>
-    ), document.body);
-};
-
-/** Yes / no confirm in the same style. */
-export const ConfirmDialog: React.FC<{
-    title: string;
-    message?: string;
-    confirmLabel: string;
-    cancelLabel: string;
-    onConfirm: () => void;
-    onCancel: () => void;
-}> = ({ title, message, confirmLabel, cancelLabel, onConfirm, onCancel }) => (
-    <Dialog
-        title={title}
-        onClose={onCancel}
-        footer={(
-            <div className="flex gap-3">
-                <SecondaryButton className="flex-1" onClick={onCancel}>{cancelLabel}</SecondaryButton>
-                <PrimaryButton className="flex-1" onClick={onConfirm}>{confirmLabel}</PrimaryButton>
-            </div>
-        )}
-    >
-        {message && <p className="text-xs text-slate-600">{message}</p>}
-    </Dialog>
-);
+// The dialog is shared with the rest of the app (components/Dialog.tsx); Lab keeps importing it from here.
+export { Dialog, ConfirmDialog } from '../Dialog';

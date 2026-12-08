@@ -26,6 +26,7 @@ interface UsePersistenceResult {
     updatePeriodWithdrawalBleed: (id: string, isWithdrawalBleed: boolean) => Promise<void>;
     updatePeriodIgnoreForAverages: (id: string, ignoreForAverages: boolean) => Promise<void>;
     restorePeriods: (snapshot: PeriodRecord[], logsSnapshot?: Record<string, DailyLog>) => void;
+    markPregnancy: (date: string, marker: 'pregnancyStart' | 'pregnancyEnd') => void;
 }
 
 export const usePersistence = (): UsePersistenceResult => {
@@ -67,6 +68,11 @@ export const usePersistence = (): UsePersistenceResult => {
     const logsLoadFailedRef = useRef(false);
     const periodsLoadFailedRef = useRef(false);
     const settingsLoadFailedRef = useRef(false);
+    // The exact objects the load put into state. The save effects skip them, so opening the app
+    // never writes back what it just read: a load that went quietly wrong (no error, wrong data)
+    // can then not overwrite the good file. Cleared at the first real change.
+    const loadedLogsRef = useRef<Record<string, DailyLog> | null>(null);
+    const loadedPeriodsRef = useRef<PeriodRecord[] | null>(null);
 
     const persistLogs = useCallback((data: Record<string, DailyLog>) => {
         if (logsLoadFailedRef.current) {
@@ -101,6 +107,7 @@ export const usePersistence = (): UsePersistenceResult => {
 
             try {
                 const loadedLogs = await loadData();
+                loadedLogsRef.current = loadedLogs;
                 setLogs(loadedLogs);
             } catch (error) {
                 Logger.error("CRITICAL: Failed to load logs; refusing to overwrite on-disk data", error);
@@ -151,10 +158,12 @@ export const usePersistence = (): UsePersistenceResult => {
                     isWithdrawalBleed: p.isWithdrawalBleed ?? false,
                     ignoreForAverages: p.ignoreForAverages ?? false
                 }));
-                setPeriods(sortPeriods(normalized));
+                const sorted = sortPeriods(normalized);
+                loadedPeriodsRef.current = sorted;
+                setPeriods(sorted);
 
-                if (JSON.stringify(normalized) !== JSON.stringify(loadedPeriods)) {
-                    persistPeriods(normalized);
+                if (JSON.stringify(sorted) !== JSON.stringify(loadedPeriods)) {
+                    persistPeriods(sorted);
                 }
             } catch (error) {
                 Logger.error("CRITICAL: Failed to load periods; refusing to overwrite on-disk data", error);
@@ -181,6 +190,8 @@ export const usePersistence = (): UsePersistenceResult => {
 
     useEffect(() => {
         if (loading) return;
+        if (logs === loadedLogsRef.current) return;
+        loadedLogsRef.current = null;
 
         const timer = setTimeout(() => {
             pendingLogsSave.current = null;
@@ -193,6 +204,8 @@ export const usePersistence = (): UsePersistenceResult => {
 
     useEffect(() => {
         if (loading) return;
+        if (periods === loadedPeriodsRef.current) return;
+        loadedPeriodsRef.current = null;
 
         const timer = setTimeout(() => {
             pendingPeriodsSave.current = null;
@@ -537,6 +550,14 @@ export const usePersistence = (): UsePersistenceResult => {
     }, []);
 
 
+    /** Sets one pregnancy marker on a day, keeping whatever else is logged that day. Used by Cycle Management. */
+    const markPregnancy = useCallback((date: string, marker: 'pregnancyStart' | 'pregnancyEnd') => {
+        setLogs(prev => ({
+            ...prev,
+            [date]: { ...(prev[date] ?? { date, flow: null, symptoms: [], notes: '' }), date, [marker]: true },
+        }));
+    }, []);
+
     return {
         logs,
         settings,
@@ -549,6 +570,7 @@ export const usePersistence = (): UsePersistenceResult => {
         toggleBleedingDay,
         updatePeriodWithdrawalBleed,
         updatePeriodIgnoreForAverages,
-        restorePeriods
+        restorePeriods,
+        markPregnancy
     };
 };

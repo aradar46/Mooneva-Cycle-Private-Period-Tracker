@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { NoticeDialog } from '../Dialog';
 import Logger from '../../services/logger';
 import { useMooneva } from '../../contexts/MoonevaContext';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -8,7 +9,7 @@ import { addDays, diffInDays, getTodayStr, parseLocalDate, toLocalISOString } fr
 import { hasDailyLogContent } from '../../utils/dailyLogContent';
 import { formatNumber, useDisplayFormat } from '../../services/displayFormat';
 import { Cycle, DailyLog, MOOD_OPTIONS } from '../../types';
-import { averageCycleLength, averagePeriodLength, cycleLengthBeforePregnancy, periodBleedingDays } from '../../services/logic/cycle';
+import { averageCycleLength, averagePeriodLength, cycleLengthBeforePregnancy, getCycleBeforeAwaitedPeriod, periodBleedingDays } from '../../services/logic/cycle';
 import { symptomLabel } from '../../services/logic/logNames';
 
 // Rasterising the report is the expensive step (html2canvas over the whole DOM), so the
@@ -79,6 +80,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
     const fmt = useDisplayFormat();
     const { logs, model, settings, periods } = useMooneva();
     const [isSharing, setIsSharing] = React.useState(false);
+    const [shareError, setShareError] = React.useState<string | null>(null);
     const [includeSymptoms, setIncludeSymptoms] = React.useState(true);
     const [includeNotes, setIncludeNotes] = React.useState(true);
     const [includeSex, setIncludeSex] = React.useState(true);
@@ -193,7 +195,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
         } catch (error) {
             Logger.error('Error sharing PDF:', error);
             const detail = error instanceof Error ? error.message : String(error);
-            alert(`${t('settings.report_share_failed', 'Failed to share PDF. Try a shorter date range.')}\n\n${detail}`);
+            setShareError(`${t('settings.report_share_failed', 'Failed to share PDF. Try a shorter date range.')}\n\n${detail}`);
         } finally {
             restoreTextTransforms();
             setIsSharing(false);
@@ -202,17 +204,20 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
 
     // --- Data Preparation ---
     const cycleDetails: CycleDetail[] = useMemo(() => {
-        // 1. Prepare cycles list including ongoing
-        let allCycles = [...model.cycles];
+        // 1. Prepare cycles list including ongoing. The period before a pregnancy no period
+        // has followed is that pregnancy's cycle, not the ongoing one (same row as history).
+        let allCycles = [...model.cycles, ...getCycleBeforeAwaitedPeriod(periods, model.pregnancySpans, settings.historyArchivedDate)];
 
         if (periods && periods.length > 0) {
             const lastPeriodStart = periods.reduce((latest, current) =>
                 current.startDate > latest ? current.startDate : latest
                 , periods[0].startDate);
 
-            // Check if last period is already in cycles (it shouldn't be if it's ongoing)
+            // Check if last period is already in cycles (it shouldn't be if it's ongoing).
+            // An archived period gets no row, as in history (`periods` is not filtered by the archive date).
             const exists = allCycles.some(c => c.startDate === lastPeriodStart);
-            if (!exists) {
+            const archived = !!settings.historyArchivedDate && lastPeriodStart < settings.historyArchivedDate;
+            if (!exists && !archived) {
                 const todayStr = toLocalISOString(new Date());
                 const diffDays = Math.max(0, diffInDays(todayStr, lastPeriodStart));
 
@@ -260,7 +265,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                 days: cycleDays
             };
         });
-    }, [model.cycles, model.pregnancySpans, logs, periods, fromDate, toDate]);
+    }, [model.cycles, model.pregnancySpans, logs, periods, settings.historyArchivedDate, fromDate, toDate]);
 
     /** Averaged over the cycles this report actually lists, not over all time. Picking
      *  January to March used to print averages covering several years. The ongoing cycle is
@@ -312,15 +317,24 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
         if (cycle.isPregnancy) return t('settings.pregnancy', 'Pregnancy');
 
         // A gap this long means the user stopped logging, not that they bled 75 days apart.
-        if (cycle.isOutlier) return t('settings.tracking_gap', 'Tracking gap (not logged)');
+        if (cycle.isOutlier) return t('settings.tracking_gap', 'Long gap between periods (left out of averages)');
 
         return '-';
     };
 
     const isRtl = i18n.dir() === 'rtl';
+    // z-[60] below: above the bottom menu (z-50), so the menu never covers the end of the report.
 
     return (
-        <div className={`fixed inset-0 z-50 bg-white overflow-y-auto font-sans text-black animate-fade-in ${isRtl ? 'tracking-normal' : ''}`} dir={isRtl ? 'rtl' : 'ltr'}>
+        <div className={`fixed inset-0 z-[60] bg-white overflow-y-auto font-sans text-black animate-fade-in ${isRtl ? 'tracking-normal' : ''}`} dir={isRtl ? 'rtl' : 'ltr'}>
+            {shareError && (
+                <NoticeDialog
+                    title={t('settings.clinical_report')}
+                    message={<p className="whitespace-pre-line">{shareError}</p>}
+                    okLabel={t('common.ok')}
+                    onClose={() => setShareError(null)}
+                />
+            )}
             {/* Toolbar */}
             <div className="no-print sticky top-0 z-50 bg-slate-900/95 backdrop-blur-md text-white shadow-md px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] border-b border-slate-700/50">
                 <div className="flex justify-between items-center mb-3">
@@ -499,7 +513,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({ onClose 
                                 <div className={`text-[10px] text-slate-600 ${isRtl ? 'text-left' : 'text-right'}`}>
                                     {cycle.isOngoing
                                         ? <span className="font-semibold">{t('settings.cycle_day_n', { count: length ?? 0 })}</span>
-                                        : <><span className="font-semibold">{length ? formatNumber(length) : '-'} {t('common.days_short')}</span> {cycle.isPregnancy ? t('settings.pregnancy', 'Pregnancy') : cycle.isOutlier ? t('settings.tracking_gap', 'Tracking gap (not logged)') : t('dashboard.cycle_active')}</>}
+                                        : <><span className="font-semibold">{length ? formatNumber(length) : '-'} {t('common.days_short')}</span> {cycle.isPregnancy ? t('settings.pregnancy', 'Pregnancy') : cycle.isOutlier ? t('settings.tracking_gap', 'Long gap between periods (left out of averages)') : t('dashboard.cycle_active')}</>}
                                     {fmt.listSeparator}<span className="font-semibold">{cycle.periodLength ? formatNumber(cycle.periodLength) : '-'} {t('common.days_short')}</span> {t('settings.flow')}
                                 </div>
                             </div>

@@ -22,7 +22,7 @@ export interface CycleStatusData {
     title: string;
     subtitle: string;
     chance?: string;
-    chanceVariant?: 'low' | 'medium' | 'high' | 'peak';
+    chanceVariant?: 'birth_control' | 'high' | 'peak';
     statusVariant?: 'neutral' | 'warning' | 'primary' | 'success' | 'info' | 'secondary';
     dayOfCycle?: number;
     /** Absent when the day is past the cycle length: "Day N" then has no total. */
@@ -84,7 +84,7 @@ export const calculateCycleStatus = (
     if (noData) {
         if (settings.isOnBirthControl) {
             return {
-                title: t('dashboard.protected', 'Protected'),
+                title: t('dashboard.birth_control_on', 'Birth control on: fertile days hidden'),
                 subtitle: t('dashboard.log_to_start', 'Log period to start'),
                 statusVariant: 'info',
                 phaseKey: 'birth_control'
@@ -228,17 +228,16 @@ export const calculateCycleStatus = (
         variant = 'success';
     }
 
-    // The little "Fertility: high" tag, or "Protected" on birth control.
+    // The little "Fertility: high" tag, only on fertile days, or the birth control note.
+    // Days outside the fertile window get no fertility line at all.
     let chance: string | undefined;
     let chanceVariant: CycleStatusData['chanceVariant'];
     if (settings.isOnBirthControl) {
-        chance = t('dashboard.protected', 'Protected');
-        chanceVariant = 'low';
-    } else if (vis.fertile && day.ovulationDate) {
-        chanceVariant = day.isPeakFertile ? 'peak' : day.isFertile ? 'high' : 'low';
-        chance = day.isPeakFertile ? t('dashboard.chance_peak')
-            : day.isFertile ? t('dashboard.chance_high')
-            : t('dashboard.chance_low');
+        chance = t('dashboard.birth_control_on', 'Birth control on: fertile days hidden');
+        chanceVariant = 'birth_control';
+    } else if (vis.fertile && day.ovulationDate && day.isFertile) {
+        chanceVariant = day.isPeakFertile ? 'peak' : 'high';
+        chance = day.isPeakFertile ? t('dashboard.chance_peak') : t('dashboard.chance_high');
     }
 
     return {

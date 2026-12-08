@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DailyLog, Cycle, SymptomConfig, PeriodRecord, AppSettings, MOOD_OPTIONS } from '../types';
-import { toLocalISOString, getTimestamp, diffInDays, addDays } from '../utils/dateUtils';
+import { DailyLog, Cycle, PeriodRecord, AppSettings, MOOD_OPTIONS } from '../types';
+import { toLocalISOString, diffInDays, addDays } from '../utils/dateUtils';
 import { CUSTOM_MOOD_COLORS, isCustomMood, isCustomSymptom } from '../services/logic/logNames';
 import { averageCycleLength, averagePeriodLength, getEligibleCycles, getPregnancySpans, isCycleOutlier } from '../services/logic/cycle';
 import { isAdaptiveActive } from '../services/logic/settingsInterlocks';
@@ -18,9 +18,6 @@ interface TrendStatsProps {
   cycles: Cycle[];
   periods: PeriodRecord[];
   range: 30 | 90 | 180 | 365;
-  selectedSymptoms: string[];
-  selectedMoods: string[];
-  searchQuery: string;
 }
 
 const useTrendStats = ({
@@ -28,9 +25,6 @@ const useTrendStats = ({
   cycles,
   periods,
   range,
-  selectedSymptoms,
-  selectedMoods,
-  searchQuery,
 }: TrendStatsProps) => {
 
   const cutoffStr = useMemo(() => {
@@ -40,71 +34,9 @@ const useTrendStats = ({
     return toLocalISOString(cutoffDate);
   }, [range]);
 
-  // Custom symptoms and moods logged inside the selected range, for the filter drawer.
-  // Built-ins are listed there already. Most used first, one entry per name ignoring case.
-  const customNamesInRange = useMemo(() => {
-    const tally = (pick: (log: DailyLog) => string[], isCustom: (n: string) => boolean) => {
-      const seen = new Map<string, { name: string; count: number }>();
-      Object.entries(logs).forEach(([date, log]) => {
-        if (date < cutoffStr) return;
-        pick(log).filter(isCustom).forEach(name => {
-          const hit = seen.get(name.toLowerCase());
-          if (hit) hit.count++;
-          else seen.set(name.toLowerCase(), { name, count: 1 });
-        });
-      });
-      return [...seen.values()]
-        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-        .map(x => x.name);
-    };
-    return {
-      symptoms: tally(l => l.symptoms || [], isCustomSymptom),
-      moods: tally(l => (Array.isArray(l.mood) ? l.mood : []), isCustomMood),
-    };
-  }, [logs, cutoffStr]);
-
-  // Search/symptom/mood filters only. The date range is applied to cycles and periods
-  // instead, so a cycle that reaches into the window is counted whole rather than
-  // sliced at the cutoff, which would empty its first columns for no real reason.
-  const filteredLogs = useMemo(() => {
-    const result: Record<string, DailyLog> = {};
-
-    const logEntries = Object.entries(logs) as [string, DailyLog][];
-    logEntries.forEach(([date, log]) => {
-      if (selectedSymptoms.length > 0) {
-        const hasMatchingSymptom = log.symptoms.some(s => selectedSymptoms.includes(s));
-        if (!hasMatchingSymptom) return;
-      }
-      if (selectedMoods.length > 0) {
-        if (!log.mood) return;
-        const logMoods = log.mood;
-        const hasMatchingMood = logMoods.some(m => selectedMoods.includes(m));
-        if (!hasMatchingMood) return;
-      }
-
-      if (searchQuery.trim() !== "") {
-        const query = searchQuery.toLowerCase();
-        const noteMatch = log.notes?.toLowerCase().includes(query);
-        const symptomMatch = log.symptoms.some(s => s.toLowerCase().includes(query));
-        // Custom moods are matched by name too; built-in moods are not searchable text.
-        const moodMatch = Array.isArray(log.mood) && log.mood.some(m => isCustomMood(m) && m.toLowerCase().includes(query));
-        if (!noteMatch && !symptomMatch && !moodMatch) return;
-      }
-      result[date] = log;
-    });
-
-    return result;
-  }, [logs, selectedSymptoms, selectedMoods, searchQuery]);
-
-  // Calculate a filtered list of cycles that match the active filters
+  // Cycles that overlap the selected range
   const filteredCycles = useMemo(() => {
-    const DAY_MS = 86400000;
     const todayStr = toLocalISOString(new Date());
-
-    const filteredLogTimestamps = new Set<number>();
-    Object.keys(filteredLogs).forEach(dateStr => {
-      filteredLogTimestamps.add(getTimestamp(dateStr));
-    });
 
     return cycles.filter(c => {
       // A cycle counts when any part of it falls inside the window, not only when it
@@ -119,23 +51,9 @@ const useTrendStats = ({
       // them kept drawing it, so the page argued with itself about a cycle the user had
       // already ruled out. One tick, off the whole page.
       if (c.ignoreForAverages) return false;
-
-      // If no filters are active, return true
-      if (selectedSymptoms.length === 0 && selectedMoods.length === 0 && searchQuery.trim() === "") {
-        return true;
-      }
-
-      const cycleStartUtc = getTimestamp(c.startDate);
-      const cycleLen = c.length || 28;
-
-      for (let i = 0; i < cycleLen; i++) {
-        if (filteredLogTimestamps.has(cycleStartUtc + (i * DAY_MS))) {
-          return true;
-        }
-      }
-      return false;
+      return true;
     });
-  }, [cycles, cutoffStr, filteredLogs, selectedSymptoms, selectedMoods, searchQuery]);
+  }, [cycles, cutoffStr]);
 
   // Periods on the same rule as cycles: any overlap with the window counts, and a period
   // the user ticked as excluded counts nowhere.
@@ -241,7 +159,7 @@ const useTrendStats = ({
         ? cycle.length
         : Math.max(1, diffInDays(todayStatsStr, cycle.startDate) + 1));
       for (let day = 1; day <= maxDay; day++) {
-        const log = filteredLogs[addDays(cycle.startDate, day - 1)];
+        const log = logs[addDays(cycle.startDate, day - 1)];
         if (!log) continue;
         log.symptoms.forEach(sym => {
           symptomCounts[sym] = (symptomCounts[sym] || 0) + 1;
@@ -254,7 +172,7 @@ const useTrendStats = ({
       .slice(0, 8);
 
     return { sortedSymptoms };
-  }, [filteredLogs, heatmapCycles, heatmapDayCount]);
+  }, [logs, heatmapCycles, heatmapDayCount]);
 
 
   // Mood vs Day of Cycle Heatmap
@@ -275,7 +193,7 @@ const useTrendStats = ({
         d.setDate(d.getDate() + (day - 1));
         const dStr = toLocalISOString(d);
 
-        const log = filteredLogs[dStr];
+        const log = logs[dStr];
         if (log && log.mood) {
           const logMoods = log.mood;
           logMoods.forEach(mood => {
@@ -289,7 +207,7 @@ const useTrendStats = ({
     });
 
     return data;
-  }, [filteredLogs, heatmapCycles, heatmapDayCount]);
+  }, [logs, heatmapCycles, heatmapDayCount]);
 
   const topSymptomNames = useMemo(() => statistics.sortedSymptoms.map(([name]) => name), [statistics.sortedSymptoms]);
 
@@ -311,7 +229,7 @@ const useTrendStats = ({
         d.setDate(d.getDate() + (day - 1));
         const dStr = toLocalISOString(d);
 
-        const log = filteredLogs[dStr];
+        const log = logs[dStr];
         if (log && log.symptoms) {
           log.symptoms.forEach(s => {
             if (data[s]) {
@@ -323,7 +241,7 @@ const useTrendStats = ({
     });
 
     return data;
-  }, [filteredLogs, heatmapCycles, heatmapDayCount, topSymptomNames]);
+  }, [logs, heatmapCycles, heatmapDayCount, topSymptomNames]);
 
 
   // Pill adherence vs Day of Cycle: count of cycles where the pill was taken on that day
@@ -343,14 +261,14 @@ const useTrendStats = ({
         d.setDate(d.getDate() + (day - 1));
         const dStr = toLocalISOString(d);
 
-        if (filteredLogs[dStr]?.pillTakenAt) {
+        if (logs[dStr]?.pillTakenAt) {
           data[day] = (data[day] || 0) + 1;
         }
       }
     });
 
     return data;
-  }, [filteredLogs, heatmapCycles, heatmapDayCount]);
+  }, [logs, heatmapCycles, heatmapDayCount]);
 
   // Medications vs Day of Cycle: one row per medication, built only from the selected
   // range, so old one-off medications simply have no data here and never show up.
@@ -370,7 +288,7 @@ const useTrendStats = ({
         d.setDate(d.getDate() + (day - 1));
         const dStr = toLocalISOString(d);
 
-        for (const name of filteredLogs[dStr]?.meds || []) {
+        for (const name of logs[dStr]?.meds || []) {
           if (!data[name]) data[name] = {};
           data[name][day] = (data[name][day] || 0) + 1;
         }
@@ -378,13 +296,11 @@ const useTrendStats = ({
     });
 
     return data;
-  }, [filteredLogs, heatmapCycles, heatmapDayCount]);
+  }, [logs, heatmapCycles, heatmapDayCount]);
 
   return {
-    filteredLogs,
     filteredCycles,
     filteredPeriods,
-    customNamesInRange,
     rangeAverages,
     statistics,
     moodHeatmap,
@@ -399,7 +315,6 @@ const useTrendStats = ({
 };
 
 // Sub-components
-import TrendsFilterDrawer from './trends/TrendsFilterDrawer';
 import TrendStatCards from './trends/TrendStatCards';
 import HeatmapSection from './trends/HeatmapSection';
 import CycleHistoryChart from './trends/CycleHistoryChart';
@@ -414,18 +329,13 @@ interface TrendsViewProps {
   settings: AppSettings;
   cycleModel: CycleModel;
   onBack: () => void;
-  availableSymptoms: SymptomConfig[];
 }
 
-const TrendsView: React.FC<TrendsViewProps> = ({ logs, cycles, periods, settings, cycleModel, onBack, availableSymptoms }) => {
+const TrendsView: React.FC<TrendsViewProps> = ({ logs, cycles, periods, settings, cycleModel, onBack }) => {
   const { t } = useTranslation();
 
   // Local UI State
   const [range, setRange] = useState<30 | 90 | 180 | 365>(90);
-  const [showFilters, setShowFilters] = useState(false);
-  const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
-  const [selectedMoods, setSelectedMoods] = useState<string[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
 
   // Custom Hook for Logic
   const {
@@ -439,7 +349,6 @@ const TrendsView: React.FC<TrendsViewProps> = ({ logs, cycles, periods, settings
     heatmapDayCount,
     pillHeatmap,
     medsHeatmap,
-    customNamesInRange,
     filteredCycles,
     filteredPeriods
   } = useTrendStats({
@@ -447,9 +356,6 @@ const TrendsView: React.FC<TrendsViewProps> = ({ logs, cycles, periods, settings
     cycles,
     periods,
     range,
-    selectedSymptoms,
-    selectedMoods,
-    searchQuery,
   });
 
   // Cycle-day charts have nothing to say during a pregnancy: there is no cycle to
@@ -462,26 +368,6 @@ const TrendsView: React.FC<TrendsViewProps> = ({ logs, cycles, periods, settings
   // The number the cards were actually built from, not the number in range: a cycle can
   // be in range and still be dropped for being a withdrawal bleed or manually excluded.
   const averagedCycleCount = useMemo(() => getEligibleCycles(filteredCycles).length, [filteredCycles]);
-
-  const hasActiveFilters = selectedSymptoms.length > 0 || selectedMoods.length > 0 || searchQuery.trim() !== '';
-
-  const clearFilters = () => {
-    setSelectedSymptoms([]);
-    setSelectedMoods([]);
-    setSearchQuery('');
-  };
-
-  const toggleSymptomFilter = (symptom: string) => {
-    setSelectedSymptoms(prev =>
-      prev.includes(symptom) ? prev.filter(s => s !== symptom) : [...prev, symptom]
-    );
-  };
-
-  const toggleMoodFilter = (mood: string) => {
-    setSelectedMoods(prev =>
-      prev.includes(mood) ? prev.filter(m => m !== mood) : [...prev, mood]
-    );
-  };
 
   return (
     <div className="flex flex-col h-full bg-[#f5f4f2] animate-slide-up overflow-hidden no-scrollbar relative">
@@ -567,21 +453,6 @@ const TrendsView: React.FC<TrendsViewProps> = ({ logs, cycles, periods, settings
             </p>
           )}
         </div>
-
-        <TrendsFilterDrawer
-          showFilters={showFilters}
-          hasActiveFilters={hasActiveFilters}
-          clearFilters={clearFilters}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          availableSymptoms={availableSymptoms}
-          customSymptoms={customNamesInRange.symptoms}
-          customMoods={customNamesInRange.moods}
-          selectedSymptoms={selectedSymptoms}
-          toggleSymptomFilter={toggleSymptomFilter}
-          selectedMoods={selectedMoods}
-          toggleMoodFilter={toggleMoodFilter}
-        />
 
         {/* Cycle Regularity Bar Chart */}
         <CycleHistoryChart cycles={filteredCycles} />

@@ -188,14 +188,19 @@ const Calendar: React.FC<CalendarProps> = ({
     onMonthChange(calendarSystem.fromCalendarDate(newParts.year, newParts.month, 1));
   }, [calendarSystem, month, onMonthChange, year]);
 
+  // Right-to-left mirrors the month order, as the arrows already do: there the next month
+  // lies to the left, so a swipe to the right (pulling it in) shows the next month.
+  const isRtl = i18n.dir?.() === 'rtl';
+  const nextDir: 'left' | 'right' = isRtl ? 'right' : 'left';
+  const prevDir: 'left' | 'right' = isRtl ? 'left' : 'right';
   const swipeOptions = useMemo(() => ({
-    onSwipeLeft: () => changeMonth(1),
-    onSwipeRight: () => changeMonth(-1),
-  }), [changeMonth]);
+    onSwipeLeft: () => changeMonth(isRtl ? -1 : 1),
+    onSwipeRight: () => changeMonth(isRtl ? 1 : -1),
+  }), [changeMonth, isRtl]);
 
   const { slideStyle, triggerSwipe, ...swipeHandlers } = useSwipe(swipeOptions);
-  const goToPrevMonth = useCallback(() => triggerSwipe('right'), [triggerSwipe]);
-  const goToNextMonth = useCallback(() => triggerSwipe('left'), [triggerSwipe]);
+  const goToPrevMonth = useCallback(() => triggerSwipe(prevDir), [triggerSwipe, prevDir]);
+  const goToNextMonth = useCallback(() => triggerSwipe(nextDir), [triggerSwipe, nextDir]);
 
   return (
     <div className="space-y-4">
@@ -222,7 +227,7 @@ const Calendar: React.FC<CalendarProps> = ({
                       }}
                       className="relative px-2 py-0.5 rounded-full bg-[#7598a0]/15 text-[#5a7d87] text-[10px] font-bold uppercase tracking-wider after:content-[''] after:absolute after:-inset-x-2 after:-inset-y-2"
                     >
-                      {t('common.today')}
+                      {t('calendar.back_to_today')}
                     </button>
                   </div>
                 );
@@ -282,11 +287,29 @@ const Calendar: React.FC<CalendarProps> = ({
                     cycleStatus.chanceVariant === 'high' ? 'text-success' :
                       'text-slate-500'
                     }`}>
-                    {t('calendar.fertility_label')}: {cycleStatus.chance}
+                    {cycleStatus.chanceVariant === 'birth_control'
+                      ? cycleStatus.chance
+                      : `${t('calendar.fertility_label')}: ${cycleStatus.chance}`}
                   </p>
                 )}
               </div>
             </div>
+            {/* Cue that the whole card opens Cycle Insight. Keyboard and screen reader users
+                reach the same modal through the moon button above, so this stays decorative. */}
+            <svg
+              data-testid="insight-chevron"
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="absolute bottom-3 end-4 h-4 w-4 text-slate-400"
+              style={i18n.dir?.() === 'rtl' ? { transform: 'scaleX(-1)' } : undefined}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M9 6l6 6-6 6" />
+            </svg>
           </div>
         </header>
       )}
@@ -342,17 +365,18 @@ const Calendar: React.FC<CalendarProps> = ({
             aria-expanded={showMonthPicker}
             aria-label={t('calendar.jump_to_month', 'Jump to month')}
             data-testid="calendar-month-title"
-            className="calendar-month-title text-xs font-black uppercase tracking-[0.18em] text-slate-800 text-center transition-opacity active:opacity-60"
+            className="calendar-month-title after:content-['▾'] after:ms-1 after:text-[10px] text-xs font-black uppercase tracking-[0.18em] text-slate-800 text-center transition-opacity active:opacity-60"
           >
             {/* Use the hook to format month/year */}
             {fmt.monthYear(year, month)}
           </button>
+          {/* Back to today: this month and no picked day. Shown (highlighted) only when away from
+              today, on another month or with another day picked; hidden but keeping its place otherwise. */}
           <button
-            onClick={() => onMonthChange(new Date())}
-            className={`relative text-[10px] uppercase tracking-[0.12em] transition-all justify-self-end font-bold mr-1 after:content-[''] after:absolute after:-inset-x-2 after:-inset-y-2.5 ${isTodayMonth
-              ? 'text-slate-600 hover:text-slate-800'
-              : 'bg-[#e11d48] text-white px-1.5 py-[2px] rounded-[4px] shadow-sm active:scale-95'
-              }`}
+            type="button"
+            data-testid="calendar-today-button"
+            onClick={() => { onMonthChange(new Date()); onShowToday?.(); }}
+            className={`relative text-[10px] uppercase tracking-[0.12em] transition-all justify-self-end font-bold mr-1 after:content-[''] after:absolute after:-inset-x-2 after:-inset-y-2.5 bg-[#e11d48] text-white px-1.5 py-[2px] rounded-[4px] shadow-sm active:scale-95 ${isTodayMonth && !statusDate ? 'invisible' : ''}`}
           >
             {t('common.today') || 'Today'}
           </button>

@@ -1,0 +1,43 @@
+Mooneva är en privat menskalender som fungerar helt offline. Håll koll på mens, ägglossning, fertila dagar och symtom utan att skapa ett konto. Dina uppgifter sparas krypterade på din enhet och skickas aldrig iväg.
+
+Därför är Mooneva privat
+• Inget konto, ingen molnlagring, ingen reklam och ingen spårning
+• Appen ansluter aldrig till nätet och kan därför inte skicka iväg dina uppgifter
+• Dina uppgifter krypteras på enheten (PBKDF2 och AES-GCM)
+• Mooneva har öppen källkod (GPL-3.0). Vem som helst kan granska hur appen fungerar
+
+Anpassa appen efter ditt mål
+Välj vad du vill använda Mooneva till, så visar appen det som är relevant för dig:
+• Följa min mens: se när nästa mens väntas
+• Vill bli gravid: se ungefär när du har ägglossning och vilka dagar som är fertila
+• Hormonella preventivmedel: få påminnelser om p-piller, p-plåster, p-ring, p-spruta, spiral eller p-stav
+• Oregelbundna cykler: för dig som har PCOS, är i förklimakteriet eller har cykler som varierar mycket
+• Gravid: se vilken graviditetsvecka du är i
+
+Mens och cykel
+• Menskalender med prognoser som anpassar sig efter dina cykler
+• Se fertila dagar, beräknad ägglossning och PMS-dagar direkt i kalendern
+• Få påminnelser om mens, ägglossning, PMS, daglig logg och p-piller
+• Se tidigare cykler, hur de varierar och vilka cykeldagar du brukar ha olika symtom
+
+Daglig logg
+• Logga hur mycket du blöder, småblödningar, humör och 20 symtom. Du kan också lägga till egna symtom
+• Logga flytningar, sex, sexlust, när du tar p-pillret, läkemedel och anteckningar
+• Skapa en PDF-rapport till din läkare för den tidsperiod du väljer
+
+Så skyddar du dina uppgifter
+• Skydda appen med en PIN-kod och välj hur länge den ska vara upplåst
+• I förklädnadsläget ser appen ut som en att göra-lista, med egen ikon
+• Barnläget döljer funktioner för vuxna i hela appen, även i rapporten
+
+Du bestämmer över dina uppgifter
+• Spara en säkerhetskopia som fil eller säkerhetskopiera automatiskt till en mapp du väljer. Det går med eller utan lösenord
+• Flytta dina uppgifter till en ny telefon steg för steg
+• Importera din historik från andra appar
+• Radera alla uppgifter när du vill
+
+Mer i Mooneva
+• Mooneva Lab: ta tid på hur länge du använder menskopp, mensdisk, binda eller tampong och få en uppskattning av hur mycket du blöder
+• Appen finns på många språk, bland annat persiska och arabiska
+
+Prognoserna är uppskattningar som bygger på dina tidigare cykler. Mooneva är inget preventivmedel och ersätter inte råd från vården.

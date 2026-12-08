@@ -140,8 +140,11 @@ public class BackupFolderPlugin extends Plugin {
                 out.flush();
             }
 
+            // The folder's provider may store a different name than requested (e.g. a suffix);
+            // report the one it kept (BUG-E).
+            String stored = file.getName();
             JSObject written = new JSObject();
-            written.put("name", name);
+            written.put("name", stored != null && !stored.isEmpty() ? stored : name);
             call.resolve(written);
         } catch (Exception e) {
             call.reject("Failed to write the backup", e);

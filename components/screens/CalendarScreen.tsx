@@ -10,19 +10,21 @@ import BottomNav from '../BottomNav';
 
 import { useMooneva } from '../../contexts/MoonevaContext';
 import { useTranslation } from 'react-i18next';
+import { ConfirmDialog } from '../Dialog';
 import { useDiscreteMode } from '../../hooks/useDiscreteMode';
-import { SubViewType, ViewType } from '../../hooks/useAppNavigation';
+import { DataManagementStart, SubViewType, ViewType } from '../../hooks/useAppNavigation';
 import { parseLocalDate, toLocalISOString } from '../../utils/dateUtils';
 import { getCycleVisibility } from '../../services/logic/settingsInterlocks';
 import { hasDailyLogContent } from '../../utils/dailyLogContent';
 import { prefersReducedMotion } from '../../utils/reducedMotion';
+import { dismissBackupBanner, isBackupBannerDismissed, isBackupOld, lastBackupAt } from '../../utils/backupStatus';
 import { DailyLog, PeriodRecord } from '../../types';
-import { findActivePeriod, findPregnancySpan, getPregnancySpans } from '../../services/logic/cycle';
+import { findActivePeriod, findPregnancySpan, getCycleBeforeAwaitedPeriod, getPregnancySpans } from '../../services/logic/cycle';
 
 interface CalendarScreenProps {
     setSubView: (view: SubViewType) => void;
     setView: (view: ViewType) => void;
-    openSubViewFrom: (origin: ViewType, sub: SubViewType) => void;
+    openSubViewFrom: (origin: ViewType, sub: SubViewType, start?: DataManagementStart) => void;
     isCloaked: boolean;
     onRequestExitDiscreteMode: () => void;
 }
@@ -72,16 +74,14 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
 
     // A tap that would start a period inside a pregnancy ends that pregnancy the day
     // before, so ask first. Removing a period day never asks.
+    const [pregnancyPeriodDate, setPregnancyPeriodDate] = React.useState<string | null>(null);
     const handleToggleBleedingDay = (date: string) => {
         const span = findActivePeriod(periods, date) ? undefined : findPregnancySpan(getPregnancySpans(logs, periods), date);
         // A period on the start day itself does not end the pregnancy: pregnancies are dated from the last period.
-        if (
-            span && span.start !== date &&
-            !confirm(t(
-                'calendar.period_in_pregnancy_confirm',
-                'This day is inside a pregnancy. A period starting here ends the pregnancy the day before. Continue?'
-            ))
-        ) return;
+        if (span && span.start !== date) {
+            setPregnancyPeriodDate(date);
+            return;
+        }
         actions.toggleBleedingDay(date, cycleModel.rules.periodLength);
     };
 
@@ -164,6 +164,13 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         setPreviewDate(dateStr);
     };
 
+    // The day panel opens below the calendar, off-screen on a phone. Bring it into view.
+    const logPanelRef = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+        if (!editDate) return;
+        logPanelRef.current?.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    }, [editDate]);
+
     // --- Swipe Navigation ---
     const nextMonth = () => setCurrentDate(curr => new Date(curr.getFullYear(), curr.getMonth() + 1, 1));
     const prevMonth = () => setCurrentDate(curr => new Date(curr.getFullYear(), curr.getMonth() - 1, 1));
@@ -179,7 +186,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
 
     const handleHeaderBackup = async () => {
         if (!autoBackupReady) {
-            openSubViewFrom('calendar', 'data_management');
+            openSubViewFrom('calendar', 'data_management', 'backup');
             return;
         }
         setBackupState('running');
@@ -207,11 +214,34 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         setTimeout(() => { setBackupState('idle'); setBackupToast(null); }, 3500);
     };
 
+    // Quiet reminder: never backed up, or the last backup is over 30 days old. Hidden for 30 days once dismissed.
+    const [bannerDismissed, setBannerDismissed] = useState(() => isBackupBannerDismissed(Date.now()));
+    const hasAnyData = periods.length > 0 || Object.values(logs).some(hasDailyLogContent);
+    const showBackupBanner = !isCloaked && !bannerDismissed && hasAnyData && isBackupOld(settings, Date.now());
+    const backupBannerNever = lastBackupAt(settings) === undefined;
+
     // --- Timeline Data ---
 
     return (
         <ScreenWrapper>
             {/* Background Removed */}
+            {pregnancyPeriodDate && (
+                <ConfirmDialog
+                    title={t('settings.pregnancy')}
+                    message={t(
+                        'calendar.period_in_pregnancy_confirm',
+                        'This day is inside a pregnancy. A period starting here ends the pregnancy the day before. Continue?'
+                    )}
+                    confirmLabel={t('common.continue')}
+                    cancelLabel={t('common.cancel')}
+                    onCancel={() => setPregnancyPeriodDate(null)}
+                    onConfirm={() => {
+                        const date = pregnancyPeriodDate;
+                        setPregnancyPeriodDate(null);
+                        actions.toggleBleedingDay(date, cycleModel.rules.periodLength);
+                    }}
+                />
+            )}
 
             <Header
                 isCloaked={isCloaked}
@@ -237,6 +267,30 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                         </svg>
                         {backupToast}
                     </span>
+                </div>
+            )}
+
+            {showBackupBanner && (
+                <div className="flex justify-center px-4 pb-1 animate-fade-in">
+                    <div data-testid="backup-banner" className="inline-flex items-center gap-1 max-w-full rounded-full bg-[#8aacac]/20 text-[#5a7d87]">
+                        <button
+                            type="button"
+                            onClick={() => openSubViewFrom('calendar', 'data_management', 'backup')}
+                            className="py-1 ps-3 text-[11px] font-semibold text-start"
+                        >
+                            {t(backupBannerNever ? 'calendar.backup_banner_never' : 'calendar.backup_banner_old')}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { dismissBackupBanner(Date.now()); setBannerDismissed(true); }}
+                            aria-label={t('calendar.backup_banner_dismiss')}
+                            className="shrink-0 w-6 h-6 me-1 flex items-center justify-center rounded-full"
+                        >
+                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
             )}
 
@@ -271,7 +325,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                 {!isCloaked && (
                     <div className="-mt-10 relative z-0">
                         {editDate ? (
-                            <div className="pt-6">
+                            <div ref={logPanelRef} className="pt-6 scroll-mt-24">
                                 <DailyLogPanel
                                     date={editDate}
                                     onClose={clearSelection}
@@ -295,7 +349,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                         ) : (
                             <div className="pt-14">
                                 <TimelineView
-                                    cycles={pastCycles}
+                                    cycles={[...pastCycles, ...getCycleBeforeAwaitedPeriod(periods, model.pregnancySpans, settings.historyArchivedDate)]}
                                     showFertile={getCycleVisibility(settings).fertile}
                                     pregnancySpans={model.pregnancySpans}
                                     archivedBefore={settings.historyArchivedDate}

@@ -81,6 +81,12 @@ html[lang|="ar"] * {
   font-family: 'Latin Digits', 'Sahel', sans-serif !important;
 }
 
+/* A single piece of text that must show real Latin 0-9 in any language (a backup file name).
+   `html body` makes it out-rank `[dir="rtl"] *`, which is also !important. */
+html body .latin-digits {
+  font-family: 'Latin Digits', 'Sahel', sans-serif !important;
+}
+
 /* Persian font weight cap - heavy fonts don't render well with Persian script */
 html[lang="fa"] * {
   font-weight: clamp(100, var(--tw-font-weight, 400), 600) !important;
@@ -249,6 +255,10 @@ body[data-theme="dark-neumorphism"] [class~="bg-blue-50/70"] {
 body[data-theme="dark-neumorphism"] [class~="bg-violet-50"],
 body[data-theme="dark-neumorphism"] [class~="bg-violet-100"] {
   background-color: rgba(167, 139, 250, 0.16) !important;
+}
+
+body[data-theme="dark-neumorphism"] [class~="bg-amber-50/60"] {
+  background-color: rgba(250, 204, 107, 0.14) !important;
 }
 
 body[data-theme="dark-neumorphism"] .timeline-date-label .bg-amber-100 {
@@ -794,8 +804,11 @@ body[data-theme="dark-neumorphism"] .pin-setup-helper {
   color: #9aadb3 !important;
 }
 
+/* Peach stays the Import colour in dark mode, but as a tint: the full light peach glared. */
 body[data-theme="dark-neumorphism"] .data-management-import-button {
-  color: #111827 !important;
+  background-color: rgba(252, 207, 183, 0.16) !important;
+  border-color: rgba(252, 207, 183, 0.32) !important;
+  color: #fccfb7 !important;
   text-shadow: none !important;
 }
 
@@ -870,7 +883,7 @@ body[data-theme="dark-neumorphism"] [class*="text-[#4a6b73]"] {
 }
 
 body[data-theme="dark-neumorphism"] a[class*="bg-"],
-body[data-theme="dark-neumorphism"] button[class*="bg-"][class*="text-white"],
+body[data-theme="dark-neumorphism"] button[class*="bg-"][class*="text-white"]:not(.pin-setup-button),
 body[data-theme="dark-neumorphism"] [class*="!text-white"] {
   color: #ffffff !important;
 }
@@ -1287,7 +1300,35 @@ body[data-theme="dark-neumorphism"] .lab-paused-note {
   color: #f5d9a0 !important;
 }
 
-/* The Lab dialog's backdrop dims the form behind it more in dark mode, so the dialog does not sit on readable text. */
-body[data-theme="dark-neumorphism"] .lab-dialog-backdrop {
+/* The shared dialog backdrop dims the form behind it more in dark mode, so the dialog does not sit on readable text. */
+body[data-theme="dark-neumorphism"] .app-dialog-backdrop {
   background-color: rgba(4, 7, 10, 0.72) !important;
+}
+
+/* Shared dialog (components/Dialog.tsx): a plain drop shadow (the raised-card shadow has a white highlight that
+   glows on the dark backdrop) and a height limit that follows the visible area; vh is the fallback for older WebViews. */
+.app-dialog-box {
+  max-height: 84vh;
+  max-height: 84dvh;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35);
+}
+
+/* Persian and Arabic have no italic: the browser slants the letters instead, which reads as broken. */
+[dir="rtl"] .italic {
+  font-style: normal;
+}
+
+/* Dark switches, off: the dark knob on the dark track was nearly invisible, so on/off could only be
+   told by the teal "on" fill. A light-grey knob and an outlined track make "off" readable. */
+body[data-theme="dark-neumorphism"] .mooneva-toggle[aria-checked="false"] {
+  box-shadow: inset 0 0 0 1px var(--border-soft) !important;
+}
+body[data-theme="dark-neumorphism"] .mooneva-toggle[aria-checked="false"] .mooneva-toggle-knob {
+  background-color: var(--text-muted) !important;
+  box-shadow: none !important;
+}
+
+/* "Free." and "Forever." use the Swedish-flag blue, which is near-invisible on the dark card. */
+body[data-theme="dark-neumorphism"] .brand-blue {
+  color: #7fb2e5 !important;
 }

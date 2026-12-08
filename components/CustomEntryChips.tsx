@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { DailyLog } from '../types';
 import { addDays, toLocalISOString } from '../utils/dateUtils';
 import { mergeName } from '../services/logic/logNames';
@@ -18,17 +19,22 @@ interface CustomEntryChipsProps {
     variant?: 'med' | 'custom';
     /** Look of a selected chip, so a custom entry matches the built-in ones of its tab. */
     selectedLook?: { className?: string; style?: React.CSSProperties };
+    /** The day already holds the most entries allowed: the field and Add are greyed out. */
+    full?: boolean;
+    /** Shown in the field while full, so the refusal reads as a limit and not a bug. */
+    fullHint?: string;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
  * Chips for free-text names: the names used in the last 60 days, anything selected on this
- * day, a "+ name" chip and a text field. Used by medications, custom symptoms and custom moods.
+ * day, and a text field with an Add button. Used by medications, custom symptoms and custom moods.
  */
 const CustomEntryChips: React.FC<CustomEntryChipsProps> = ({
-    selected, onChange, logs, namesOf, canonicalize, isCustom = () => true, placeholder, variant = 'med', selectedLook,
+    selected, onChange, logs, namesOf, canonicalize, isCustom = () => true, placeholder, variant = 'med', selectedLook, full = false, fullHint,
 }) => {
+    const { t } = useTranslation();
     const [input, setInput] = useState('');
     // The name an add just offered to the parent. The typed text is only cleared once the
     // parent's list holds it, so a refused add (the 6th mood) keeps what was typed.
@@ -64,7 +70,6 @@ const CustomEntryChips: React.FC<CustomEntryChipsProps> = ({
 
     const query = input.trim();
     const visible = query ? options.filter(m => m.toLowerCase().includes(query.toLowerCase())) : options;
-    const canAdd = query.length > 0 && !options.some(m => same(m, query));
 
     const toggle = (name: string) => {
         onChange(selected.some(m => same(m, name))
@@ -91,15 +96,6 @@ const CustomEntryChips: React.FC<CustomEntryChipsProps> = ({
     return (
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">
-                {canAdd && (
-                    <button
-                        type="button"
-                        onClick={add}
-                        className={`daily-log-med-chip daily-log-med-chip-new ${size} transition-all active:scale-[0.97] ${custom ? 'bg-slate-500 text-white' : 'bg-[#5b7a82] text-white'}`}
-                    >
-                        + {query}
-                    </button>
-                )}
                 {visible.map(name => {
                     const isOn = selected.some(m => same(m, name));
                     const matched = isOn && selectedLook;
@@ -124,21 +120,34 @@ const CustomEntryChips: React.FC<CustomEntryChipsProps> = ({
                     );
                 })}
             </div>
-            <input
-                type="text"
-                value={input}
-                maxLength={40}
-                onChange={(event) => setInput(event.target.value)}
-                onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                        event.preventDefault();
-                        add();
-                    }
-                }}
-                placeholder={placeholder}
-                aria-label={placeholder}
-                className={`daily-log-med-input w-full ${custom ? 'p-2 text-[11px]' : 'p-3 text-xs'} font-medium text-slate-700 placeholder-slate-400 bg-slate-50/50 border border-slate-200 rounded-xl focus:ring-0 focus:border-slate-300 transition-all`}
-            />
+            {/* The Add button sits next to the field, so one tap after typing selects the entry. */}
+            <div className="flex gap-2">
+                <input
+                    type="text"
+                    value={full ? '' : input}
+                    disabled={full}
+                    maxLength={40}
+                    enterKeyHint="done"
+                    onChange={(event) => setInput(event.target.value)}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            add();
+                        }
+                    }}
+                    placeholder={full && fullHint ? fullHint : placeholder}
+                    aria-label={placeholder}
+                    className={`daily-log-med-input flex-1 min-w-0 ${custom ? 'p-2 text-[11px]' : 'p-3 text-xs'} font-medium text-slate-700 placeholder-slate-400 bg-slate-50/50 border border-slate-200 rounded-xl focus:ring-0 focus:border-slate-300 disabled:opacity-60 transition-all`}
+                />
+                <button
+                    type="button"
+                    onClick={add}
+                    disabled={!query || full}
+                    className={`daily-log-med-chip daily-log-med-chip-new shrink-0 ${custom ? 'px-3 text-[11px]' : 'px-4 text-xs'} rounded-xl font-bold transition-all active:scale-[0.97] disabled:opacity-40 ${custom ? 'bg-slate-500 text-white' : 'bg-[#5b7a82] text-white'}`}
+                >
+                    {t('common.add', 'Add')}
+                </button>
+            </div>
         </div>
     );
 };

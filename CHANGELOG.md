@@ -2,6 +2,23 @@
 
 All notable changes to Mooneva Cycle. Versions follow the Android `versionCode` / iOS build numbers used at release time.
 
+## 3.2.0 (Android versionCode 28, iOS build 31)
+
+- **Set your goal.** Onboarding and Cycle Management ask what you use Mooneva for: tracking your period, trying to get pregnant, birth control, irregular cycles, or being pregnant. Each choice shows only the settings that fit it. Choosing Pregnant starts the pregnancy on the first day of your last period, so the week count matches what doctors use. "Pregnancy ended" closes it, and inside a pregnancy the day log has an End pregnancy button. A pregnancy can no longer be started inside another one or on a future day. The old "Pregnancy Mode" (pausing forever) is gone, and anyone who used it gets an offer to switch.
+- **Data Management as step-by-step tasks:** back up, restore, move to a new phone, bring in data from another app, leave old cycles out of predictions, or delete everything. Each task has its own screen with plain words. If you pick a file under the wrong task (a backup under Import, or another app's file under Restore), the app sends it to the right one.
+- **Restore** works out by itself whether a backup has a password. Before anything is replaced, it shows what the backup holds (date, periods, days) and offers to save your current data first. Afterwards it says what came back. Errors are plain sentences instead of codes.
+- **Import from another app** asks whether to add to your data or replace it, and counts what will really be added. Afterwards it lists what was added and which periods were skipped because they overlapped yours. Before this, overlapping periods were dropped without a word and the count could be wrong.
+- **Backup.** A password is optional for both single-file and automatic backups. Data Management shows when you last backed up, and the home screen reminds you when there is no backup or the last one is over 30 days old. Closing the share sheet now says "Backup not saved". Before, it said the backup was saved.
+- **Delete all my data** (was "Nuke the Data!") is one clear dialog that lists what will be deleted and offers a backup first.
+- **PIN.** A wrong PIN now says so and shows how many tries are left. Removing the PIN asks for the current one, and wrong tries there count toward the same lockout. Setup explains that the PIN is not the backup password. In-app dialogs replace the browser pop-ups.
+- **Clearer fertility wording.** "Fertility: Low" and "Protected" no longer appear on non-fertile days, because they could be read as safe days. With birth control on, the app shows "Birth control on: fertile days hidden". The fertility disclaimer is always visible. New users start on Track Cycle with the fertile window off.
+- **Custom moods and symptoms:** an Add button next to the field. Moods show the 5-mood limit and say when it is reached.
+- **Safer storage.** On phones, health data moves out of WebView storage, which the system may clear when the phone is low on space, and into app files. The move is checked before the old copy is deleted. The app also no longer saves its data again, unchanged, on every launch.
+- **Android 10 and older:** the keyboard no longer squeezes the page and pushes note fields off screen.
+- **Calendar and day log.** The day-log tabs are one row of icons. The Today button goes back to today and is hidden when you are already there. In right-to-left languages, swiping goes the same way as the arrows. History shows the last period before an ongoing pregnancy, tagged "Until pregnancy".
+- **Doctor report** shows "Pregnancy" instead of a cycle running through it, and no longer marks an archived last period as "In progress".
+- **Translations** were reviewed in all 14 languages, with one name per feature (Reminders, Report for your doctor, Disguise mode, Learn from my cycles). Persian uses formal address, consistent terms and "Mooneva" in Latin letters. Many dark-mode and right-to-left fixes, and a new Lab icon. Reviewed by Gemini, then Codex.
+
 ## 3.1.0 (Android versionCode 27, iOS build 30)
 
 - **Mooneva Lab in every language.** Lab is translated into all 14 languages. Lab home has a short intro, the page title "Mooneva Lab", an estimated-blood-per-day chart, and History shows the estimate for each day. Chart explanations sit behind an (i) button, and the page ends with the feedback card.

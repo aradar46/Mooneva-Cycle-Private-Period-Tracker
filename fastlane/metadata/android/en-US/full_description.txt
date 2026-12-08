@@ -1,33 +1,43 @@
-Mooneva Cycle is a private, fully offline period tracker and menstrual cycle calendar. Track your period, predict your next cycle, follow your fertile window and ovulation, and log daily symptoms and mood — all without an account, and without a single byte leaving your phone.
+Mooneva is a private period tracker and cycle calendar that works completely offline. Track your period, ovulation, fertile window and symptoms without an account. Your data stays on your phone, encrypted, and is never sent anywhere.
 
-<b>Why offline matters</b>
-Most period tracking apps upload your cycle data to company servers, where it can be sold to advertisers, exposed in a breach, or demanded by law enforcement. Mooneva has no servers at all. Your data is encrypted on your device using PBKDF2 and AES-GCM, and the app does not even request the internet permission — there is nothing to transmit, and nothing to hand over.
+Why Mooneva
+• No account, no cloud, no ads, no trackers
+• The app has no internet permission, so it cannot send your data anywhere
+• Your data is encrypted on your device (PBKDF2 and AES-GCM)
+• Open source (GPL-3.0), so anyone can check what it does
 
-<b>Features</b>
-<ul>
-<li>Period and menstrual cycle tracking with adaptive predictions</li>
-<li>Fertile window and ovulation estimates</li>
-<li>PMS window warnings</li>
-<li>Daily log: mood, symptoms, flow intensity, discharge, sex and libido</li>
-<li>Pill and contraception reminders — pill, patch, ring, injection, IUD, implant</li>
-<li>Trends, cycle history and symptom heatmaps by cycle day</li>
-<li>Clinical PDF report to share with your doctor</li>
-<li>Birth control mode — hides fertility, tags withdrawal bleeds</li>
-<li>Pregnancy mode — pauses predictions and alerts</li>
-<li>Discrete mode — disguises the app as a task list, icon and name included</li>
-<li>PIN lock with configurable timeout</li>
-<li>Encrypted backup and restore</li>
-<li>Import your history from drip, Flo, Clue and SimpleInnovation</li>
-<li>Persian (Jalaali) calendar and full right-to-left support</li>
-<li>Configurable first day of week</li>
-<li>Dark theme</li>
-</ul>
+Made for your goal
+Tell Mooneva what you use it for, and it shows what matters to you:
+• Track my period: know when your next period is due
+• Trying to get pregnant: fertile window and ovulation estimates
+• Hormonal birth control: reminders for the pill, patch, ring, injection, IUD or implant
+• Irregular cycles: for PCOS, perimenopause or cycles that change a lot
+• Pregnant: see which week you are in
 
-<b>Available in 14 languages</b>
-English, German, Spanish, Swedish, Chinese, Persian, Arabic, Turkish, French, Ukrainian, Italian, Hungarian, Russian and Portuguese.
+Period and cycle tracking
+• Period calendar with predictions that adapt to your own cycles
+• Fertile window, ovulation and PMS days at a glance
+• Reminders for your period, ovulation, PMS, daily log and pill
+• Cycle history and trends, with symptom patterns by cycle day
 
-<b>Privacy</b>
-No accounts. No cloud. No analytics, no crash reporters, no advertising SDKs, no third-party services of any kind. Mooneva cannot see your data, because it never receives it.
+Daily log
+• Flow, spotting, mood and 20 symptoms, plus your own
+• Discharge, sex, libido, pill time, medications and notes
+• A PDF report for your doctor, for any date range
 
-<b>Open Source</b>
-Licensed under GPL-3.0-or-later. Full source code available on GitHub.
+Privacy tools
+• PIN lock that locks again after the time you choose
+• Disguise mode: the app looks like a to-do list, with its own icon and name
+• Kid mode hides adult options everywhere, including the report
+
+Your data, your control
+• Back up to a file, or automatically to a folder you choose, with or without a password
+• Move to a new phone step by step
+• Import your history from other apps
+• Delete everything at any time
+
+Also
+• Mooneva Lab: time your cup, disc, pad or tampon and estimate how much you bleed
+• Many languages, including Persian and Arabic
+
+Predictions are estimates based on your past cycles. Mooneva is not a method of contraception and does not replace medical advice.

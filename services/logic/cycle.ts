@@ -165,6 +165,38 @@ export const cycleLengthBeforePregnancy = (cycle: Cycle, spans: PregnancySpan[])
     return pregnancyStart ? diffInDays(pregnancyStart, cycle.startDate) : cycle.length;
 };
 
+/**
+ * The cycle a pregnancy started inside, while no period has followed the pregnancy yet.
+ * `getPastCycles` needs the next period to close a cycle, so it has none and the last
+ * period before the marker had no history row. Zero or one cycle: the last period, if it
+ * started before the first pregnancy still awaiting a period, has reached that marker and
+ * is not archived. It runs to today, like the clinical report's ongoing cycle, and is
+ * tagged `isPregnancy`, so `cycleLengthBeforePregnancy` prints marker - start.
+ * Display only (history and the clinical report): never feed it to averages, predictions
+ * or trends.
+ */
+export const getCycleBeforeAwaitedPeriod = (
+    periods: PeriodRecord[],
+    spans: PregnancySpan[],
+    archivedBeforeDate?: string,
+    todayStr: string = getTodayStr()
+): Cycle[] => {
+    const awaiting = spans.find(sp => sp.awaitingPeriod);
+    if (!awaiting || awaiting.start > todayStr) return [];
+    const last = [...periods].sort((a, b) => a.startDate.localeCompare(b.startDate)).pop();
+    if (!last || last.startDate >= awaiting.start) return [];
+    if (archivedBeforeDate && last.startDate < archivedBeforeDate) return [];
+    return [{
+        startDate: last.startDate,
+        endDate: addDays(last.startDate, last.days - 1),
+        length: diffInDays(todayStr, last.startDate) + 1,
+        // Same period numbers as getPastCycles gives a closed cycle.
+        periodLength: last.activeDays ? last.activeDays.length : normalizePeriodLength(last.days),
+        spanDays: last.days,
+        isPregnancy: true,
+    }];
+};
+
 export const findNearbyPeriod = (
     targetDate: string,
     periods: PeriodRecord[],

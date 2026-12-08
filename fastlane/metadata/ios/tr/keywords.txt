@@ -1,0 +1,1 @@
+adet,hamilelik,doğurganlık,pms,hap,belirti,pcos,pkos,yumurtlama,düzensiz,gebelik,ağrı,kramp

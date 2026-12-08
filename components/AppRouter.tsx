@@ -17,8 +17,16 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { NotificationManagerScreen } from './screens/NotificationManagerScreen';
 
 type PendingPinAction = 'exitDiscreteMode' | null;
-const WHATS_NEW_VERSION = '3.1.0';
-const WHATS_NEW_STORAGE_KEY = `mooneva_whats_new_seen_${WHATS_NEW_VERSION}`;
+const WHATS_NEW_VERSION = '3.2.0';
+export const WHATS_NEW_STORAGE_KEY = `mooneva_whats_new_seen_${WHATS_NEW_VERSION}`;
+
+const markWhatsNewSeen = () => {
+    try {
+        localStorage.setItem(WHATS_NEW_STORAGE_KEY, 'seen');
+    } catch {
+        // The dialog can still be dismissed if storage is unavailable.
+    }
+};
 
 export const AppRouter = () => {
     const {
@@ -31,7 +39,7 @@ export const AppRouter = () => {
     const { completeOnboarding } = actions;
 
     // --- Navigation & Theme Hooks ---
-    const { view, setView, subView, setSubView, openSubViewFrom, closeSubView, previousView } = useAppNavigation();
+    const { view, setView, subView, setSubView, openSubViewFrom, closeSubView, previousView, dataManagementStart, setDataManagementStart } = useAppNavigation();
     useAppTheme({ view, discreteMode: !!settings.discreteMode, darkNeumorphism: !!settings.darkNeumorphism });
     useAppReview();
     const labVisible = useLabVisible();
@@ -62,11 +70,7 @@ export const AppRouter = () => {
     }, [loading, showOnboarding, isPinConfigured, isLocked]);
 
     const closeWhatsNew = () => {
-        try {
-            localStorage.setItem(WHATS_NEW_STORAGE_KEY, 'seen');
-        } catch {
-            // The dialog can still be dismissed if storage is unavailable.
-        }
+        markWhatsNewSeen();
         setShowWhatsNew(false);
     };
 
@@ -111,11 +115,19 @@ export const AppRouter = () => {
 
     if (loadError) return <LoadErrorScreen />;
 
-    if (showOnboarding) return <OnboardingWizard onComplete={completeOnboarding} />;
+    if (showOnboarding) {
+        return <OnboardingWizard onComplete={(newSettings, initialLog, next) => {
+            // "I have a backup" / "Coming from another app": open Data Management on Restore or Import, not Home.
+            if (next) { setView('settings'); setSubView('data_management'); setDataManagementStart(next); }
+            // Someone who just set the app up has nothing to compare with: no "What's new" until the next update.
+            markWhatsNewSeen();
+            void completeOnboarding(newSettings, initialLog);
+        }} />;
+    }
 
     const content = (() => {
         if (view === 'settings') {
-            return <SettingsScreen subView={subView} setSubView={setSubView} closeSubView={closeSubView} setView={setView} isCloaked={settings.discreteMode} />;
+            return <SettingsScreen subView={subView} setSubView={setSubView} closeSubView={closeSubView} setView={setView} isCloaked={settings.discreteMode} dataManagementStart={dataManagementStart} />;
         }
 
         if (view === 'notifications') {

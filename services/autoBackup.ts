@@ -5,7 +5,7 @@ import {
     selectStaleAutoBackups,
     shouldRunAutoBackup,
 } from './logic/autoBackup';
-import { generateEncryptedBackup, readAutoBackupPassword, sanitizeSettingsForBackup } from './logic/storage';
+import { generateBackup, generateEncryptedBackup, readAutoBackupPassword, sanitizeSettingsForBackup } from './logic/storage';
 import Logger from './logger';
 import type { AppSettings, BackupData } from '../types';
 
@@ -129,19 +129,25 @@ export const runAutoBackup = async (
 
         const activeTarget = refreshedTarget ?? target;
 
-        const password = await readAutoBackupPassword();
-        if (!password) {
-            return failed('The backup password is missing. Set it again in Settings.');
+        // The person chose whether automatic backups have a password. Installs from before the choice are encrypted.
+        const encrypted = settings.autoBackupEncrypted !== false;
+        let blob: Blob;
+        if (encrypted) {
+            const password = await readAutoBackupPassword();
+            if (!password) {
+                return failed('The backup password is missing. Set it again in Settings.');
+            }
+            // Encrypt before touching the folder: a failure here must never leave a
+            // partial or plaintext file in a folder the user can share.
+            blob = await generateEncryptedBackup(payload, password);
+        } else {
+            ({ blob } = await generateBackup(payload));
         }
-
-        // Encrypt before touching the folder: a failure here must never leave a
-        // partial or plaintext file in a folder the user can share.
-        const blob = await generateEncryptedBackup(payload, password);
         const data = await blobToBase64(blob);
 
         const written = await BackupFolder.writeFile({
             target: activeTarget,
-            name: autoBackupFileName(now),
+            name: autoBackupFileName(now, encrypted),
             data,
         });
         refreshedTarget = written.refreshedTarget ?? refreshedTarget;
